@@ -20,6 +20,7 @@ export const PARAMS = Object.freeze({
   traffic: bool('traffic', true),
   aircraft: bool('aircraft', true),
   bloom: bool('bloom', true),
+  grain: bool('grain', true),
   time: num('time', null),         // fixed animation clock (s) for reproducible screenshots
   sway: bool('sway', true),
   debug: bool('debug', false),

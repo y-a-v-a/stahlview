@@ -64,7 +64,6 @@ function resize() {
   U.uDpr.value = dpr;
   const lu = lightCommonUniforms();
   lu.uMinSigma.value = CONFIG.lights.minSigmaPx * dpr;
-  lu.uMaxSigma.value = CONFIG.lights.maxSigmaPx * dpr;
   lu.uShimmer.value = CONFIG.twinkle.shimmerPx;
 }
 window.addEventListener('resize', resize);
@@ -79,6 +78,7 @@ async function init() {
   resize();
   post = new Post(renderer, { msaa: PARAMS.msaa, bloom: PARAMS.bloom });
   post.setSize(bufW, bufH);
+  if (!PARAMS.grain) post.composite.uniforms.uGrain.value = 0;
   let data;
   try {
     data = await loadData(PARAMS.data, (p) => ui.setProgress(p));
@@ -144,7 +144,9 @@ function frame(now) {
   if (since > 2.0) timeline.update(dt); // let the room fade in before the sun moves
   const el = timeline.sunEl;
   applySky(U, el);
-  U.uTime.value = anim;
+  // Shaders get the clock wrapped to an hour so float32 phases stay precise; the wrap
+  // is a single invisible re-shuffle of twinkle phases and car positions per hour.
+  U.uTime.value = anim % 3600;
 
   controls.update(dt);
   const s = PARAMS.sway ? sway(anim, C.sway) : { x: 0, y: 0, z: 0, h: 0, p: 0 };
@@ -158,6 +160,10 @@ function frame(now) {
   houseCam.fov = camera.fov; houseCam.updateProjectionMatrix(); houseCam.updateMatrixWorld();
   U.uCamPos.value.copy(camera.position);
   U.uFocal.value = (bufH / 2) / Math.tan((camera.fov * D2R) / 2);
+  // near-light dab size: defined at 1080 px of height, grows gently when zooming in
+  const lu = lightCommonUniforms();
+  lu.uMaxSigma.value = Math.max(lu.uMinSigma.value * 1.25,
+    CONFIG.lights.maxSigmaPx * (bufH / 1080) * Math.pow(Math.max(1, C.fov / camera.fov), CONFIG.lights.zoomSizeExp));
 
   stars.update(el, camera.position);
   aircraft?.update(anim);

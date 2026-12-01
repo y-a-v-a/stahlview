@@ -3,11 +3,11 @@
 
 export const CONFIG = {
   timeline: {
-    sunStart: 2.0,       // deg, last gold on the horizon
+    sunStart: 1.0,       // deg, last gold on the horizon
     sunEnd: -18.0,       // deg, astronomical night
     duration: 90,        // s of autoplay from t=0 to t=1, then rest in full night
     // t → sun elevation; the blue hour (−2°…−8°) gets the most time
-    keys: [[0, 2], [0.14, -1], [0.58, -7.8], [0.82, -12.5], [1, -18]],
+    keys: [[0, 1.0], [0.12, -1], [0.55, -7.8], [0.8, -12.5], [1, -18]],
     // Dec 1 at the house. Used for the sun/moon/star geometry and the clock.
     latitude: 34.1004,
     longitude: -118.3702,
@@ -20,7 +20,7 @@ export const CONFIG = {
   camera: {
     eyeHeight: 2.2,      // m above the DEM ground at the origin (slab + eye)
     position: [4.2, -11.5], // e, n (m): inside the living room, ~3 m back from the south glass, mid-width
-    fov: 38, heading: 175, pitch: -5,
+    fov: 38, heading: 168, pitch: -4.5,
     headingMin: 95, headingMax: 290, pitchMin: -25, pitchMax: 12,
     fovMin: 9, fovMax: 55,
     near: 2, far: 260000,
@@ -34,15 +34,15 @@ export const CONFIG = {
   sky: {
     keys: [
       //  el,  zenith,                horizon (away),        sunGlow,              belt (pink),          earth shadow,         shadowH, pollution
-      [ 2.0, [0.070, 0.155, 0.400], [0.215, 0.235, 0.345], [1.40, 0.70, 0.28], [0.36, 0.21, 0.27], [0.15, 0.16, 0.22], 0.000, [0.000, 0.000, 0.000]],
-      [ 0.0, [0.050, 0.105, 0.300], [0.170, 0.165, 0.260], [1.25, 0.50, 0.18], [0.42, 0.22, 0.29], [0.12, 0.13, 0.19], 0.012, [0.000, 0.000, 0.000]],
-      [-2.0, [0.036, 0.074, 0.210], [0.120, 0.105, 0.165], [0.95, 0.33, 0.11], [0.30, 0.15, 0.21], [0.070, 0.080, 0.135], 0.045, [0.004, 0.002, 0.001]],
-      [-4.0, [0.022, 0.047, 0.140], [0.060, 0.060, 0.112], [0.56, 0.19, 0.066], [0.11, 0.065, 0.10], [0.040, 0.048, 0.088], 0.085, [0.012, 0.007, 0.003]],
-      [-6.0, [0.012, 0.027, 0.090], [0.026, 0.033, 0.074], [0.27, 0.090, 0.036], [0.025, 0.016, 0.028], [0.022, 0.028, 0.055], 0.13, [0.024, 0.014, 0.006]],
-      [-9.0, [0.0062, 0.0130, 0.046], [0.012, 0.016, 0.040], [0.095, 0.034, 0.017], [0.0, 0.0, 0.0], [0.012, 0.015, 0.030], 0.20, [0.026, 0.014, 0.006]],
-      [-12.0, [0.0036, 0.0058, 0.0190], [0.0060, 0.0078, 0.0175], [0.030, 0.012, 0.008], [0.0, 0.0, 0.0], [0.008, 0.009, 0.016], 0.26, [0.030, 0.016, 0.0068]],
-      [-15.0, [0.0022, 0.0032, 0.0098], [0.0038, 0.0052, 0.0125], [0.008, 0.004, 0.003], [0.0, 0.0, 0.0], [0.006, 0.006, 0.010], 0.30, [0.032, 0.0165, 0.0068]],
-      [-18.0, [0.0017, 0.0024, 0.0072], [0.0030, 0.0042, 0.0105], [0.000, 0.000, 0.000], [0.0, 0.0, 0.0], [0.005, 0.005, 0.008], 0.30, [0.033, 0.017, 0.0068]],
+      [ 2.0, [0.055, 0.130, 0.400], [0.320, 0.240, 0.270], [1.50, 0.72, 0.30], [0.40, 0.22, 0.30], [0.13, 0.14, 0.22], 0.000, [0.000, 0.000, 0.000]],
+      [ 0.0, [0.042, 0.095, 0.310], [0.260, 0.180, 0.230], [1.35, 0.52, 0.19], [0.44, 0.22, 0.31], [0.10, 0.11, 0.19], 0.012, [0.000, 0.000, 0.000]],
+      [-2.0, [0.030, 0.068, 0.225], [0.160, 0.112, 0.170], [1.00, 0.34, 0.11], [0.30, 0.15, 0.22], [0.062, 0.074, 0.135], 0.045, [0.004, 0.002, 0.001]],
+      [-4.0, [0.020, 0.044, 0.150], [0.068, 0.062, 0.115], [0.58, 0.19, 0.066], [0.11, 0.065, 0.10], [0.036, 0.046, 0.090], 0.085, [0.012, 0.007, 0.003]],
+      [-6.0, [0.012, 0.027, 0.095], [0.026, 0.034, 0.080], [0.27, 0.090, 0.036], [0.025, 0.016, 0.028], [0.022, 0.028, 0.058], 0.13, [0.022, 0.012, 0.005]],
+      [-9.0, [0.0068, 0.0140, 0.050], [0.0125, 0.0175, 0.045], [0.095, 0.034, 0.017], [0.0, 0.0, 0.0], [0.012, 0.016, 0.034], 0.20, [0.026, 0.014, 0.006]],
+      [-12.0, [0.0042, 0.0062, 0.0200], [0.0080, 0.0110, 0.0290], [0.030, 0.012, 0.008], [0.0, 0.0, 0.0], [0.008, 0.010, 0.020], 0.26, [0.030, 0.016, 0.0068]],
+      [-15.0, [0.0038, 0.0047, 0.0130], [0.0078, 0.0110, 0.0280], [0.008, 0.004, 0.003], [0.0, 0.0, 0.0], [0.007, 0.009, 0.018], 0.30, [0.032, 0.0165, 0.0068]],
+      [-18.0, [0.0036, 0.0043, 0.0115], [0.0080, 0.0115, 0.0300], [0.000, 0.000, 0.000], [0.0, 0.0, 0.0], [0.007, 0.009, 0.018], 0.30, [0.033, 0.017, 0.0068]],
     ],
     teal: [0.00, 0.020, 0.018],        // the thin green-teal band between the warm glow and the blue (scaled with sunGlow)
     sunDisk: [28, 11, 2.6],             // HDR radiance of the setting sun's disk
@@ -52,7 +52,7 @@ export const CONFIG = {
 
   // Lights: how bright the city is relative to the sky as the eye adapts.
   // [sunElevation, visibility]
-  lightsVisibility: [[2, 0.05], [0, 0.09], [-2, 0.2], [-4, 0.42], [-6, 0.66], [-8, 0.84], [-10, 0.93], [-13, 1.0], [-18, 1.0]],
+  lightsVisibility: [[2, 0.12], [1, 0.16], [0, 0.21], [-1, 0.29], [-2, 0.39], [-3, 0.5], [-4, 0.61], [-6, 0.8], [-8, 0.92], [-10, 0.97], [-12, 1.0], [-18, 1.0]],
 
   palette: {
     sodium: ['#ffa94d', '#ff9d3c', '#ffb25e', '#ffbd70', '#ff9030'],
@@ -62,7 +62,7 @@ export const CONFIG = {
     mercury: ['#c8ece2', '#bfe6ee'],
     home: ['#ffc07e', '#ffb46c', '#ffcf98', '#ffa860'],
     tv: '#9fbcff',
-    office: ['#ffe4b8', '#f0f2ff', '#e2ecff', '#e6ffee'],
+    office: ['#ffe4b8', '#ffd9a0', '#f0f2ff', '#e2ecff'],
     accents: ['#ff3fa4', '#2effd6', '#ff2a1a', '#3cff66', '#7a5cff'],
     beacon: '#ff1a0c',
     signal: { green: '#16ff90', amber: '#ffa000', red: '#ff1408' },
@@ -73,18 +73,18 @@ export const CONFIG = {
 
   // Per kind: [gain (HDR peak of a resolved sprite), sigma (m, apparent glow size)]
   kinds: [
-    [1.98, 1.1], // 0 street_residential
-    [2.23, 1.2], // 1 street_tertiary
-    [2.85, 1.4], // 2 street_secondary
-    [3.1, 1.5], // 3 street_primary
-    [3.1, 1.5], // 4 street_trunk
-    [2.48, 1.5], // 5 freeway_fixture
-    [1.86, 1.3], // 6 commercial
-    [0.93, 0.55], // 7 window_tower
+    [1.25, 1.0], // 0 street_residential — dimmer, warmer: the dark blocks between the boulevards
+    [1.45, 1.1], // 1 street_tertiary
+    [3.6, 1.5], // 2 street_secondary — the boulevards: strings of amber pearls
+    [4.0, 1.6], // 3 street_primary
+    [4.0, 1.6], // 4 street_trunk
+    [2.6, 1.5], // 5 freeway_fixture
+    [1.0, 1.1], // 6 commercial
+    [0.6, 0.55], // 7 window_tower
     [3.1, 0.8], // 8 beacon
-    [0.81, 0.6], // 9 signal
-    [0.93, 0.7], // 10 home
-    [1.86, 1.1], // 11 service
+    [0.75, 0.6], // 9 signal
+    [0.55, 0.7], // 10 home
+    [0.85, 1.0], // 11 service
     [2.79, 0.8], // 12 runway
     [1.86, 0.7], // 13 taxiway
     [3.72, 2], // 14 apron
@@ -94,8 +94,13 @@ export const CONFIG = {
 
   lights: {
     minSigmaPx: 0.6,    // CSS px; unresolved lights are drawn this size and dimmed by area
-    maxSigmaPx: 3.2,
-    farFalloff: 1.85,    // exponent of the area-dimming (2 = physical inverse square)
+    maxSigmaPx: 1.25,    // px at 1080 px of height: near lights are small crisp dabs (≈4–6 px)
+    zoomSizeExp: 0.25,   // dabs grow as (38°/fov)^this when zooming in
+    nearExp: 1.0,        // once capped, brightness grows as (true size / cap)^this…
+    nearKnee: 3.0,       // …compressed by a soft knee (max ≈ 1 + knee)
+    pairs: 0.1,          // fraction of street/shop/home lights drawn as tight pairs
+    dabAspect: 0.45,     // max elongation of a near dab
+    farFalloff: 2.05,    // exponent of the area-dimming (2 = physical inverse square)
     lift: 1.5,           // m above ground, plus liftPerKm per km of distance
     liftPerKm: 0.25,
     irregularity: 0.35,  // ± size jitter
@@ -104,16 +109,18 @@ export const CONFIG = {
 
   atmosphere: {
     // Extinction length per channel (m). Blue dies first → distant lights redden.
-    extinction: [42000, 23000, 11000],
-    hazeLength: 7000,    // m, aerial perspective of the terrain at dusk (LA haze)
+    extinction: [34000, 16500, 7500],
+    hazeLength: 9000,    // m, aerial perspective of the terrain at dusk (LA haze)
     nightHazeLength: 20000,
     groundGlow: [0.008, 0.0045, 0.0022], // faint warm ground light under the street lamps at night
+    groundAlbedo: 0.075, // sky-lit terrain (dark chaparral)
     cityHaze: 4.0,       // in-scattered city light in the low haze over the basin (× pollution color)
   },
 
   twinkle: {
     amplitude: 0.46,     // at very long range
     range: 12000,        // m: amplitude = A·(1 − exp(−(d − 500)/range))
+    coherent: 0.9,       // amplitude of the patch-coherent shimmer at long range
     chroma: 0.22,        // fraction of the amplitude that goes to color flicker far away
     shimmerPx: 0.38,     // sub-pixel heat-haze displacement near the horizon
     waveScale: 1700,     // m, size of the drifting turbulence cells
@@ -147,6 +154,7 @@ export const CONFIG = {
     eastOffset: 5.0,     // m to the left of the eye: the east glass
     backDistance: 12.0,  // m behind the eye: where the living wing meets the bedroom wing
     ceiling: 2.75, slabBelowEye: 1.6, overhang: 2.4,
+    midBeamOverhang: false, // run the mid-span beam out to the fascia (true) or stop it at the glass line (reads lighter)
     // pool (meta.house.pool) as rectangles in house-local coordinates relative to the eye:
     // [x0, x1, z0, z1], x to the right (west), z backwards (north)
     pool: [[4.2, 14.2, 8.0, 12.0], [6.4, 14.2, 5.7, 8.0]],
@@ -154,7 +162,7 @@ export const CONFIG = {
 
   post: {
     bloomStrength: 0.03,
-    bloomRadius: 0.7,    // falloff of the wider mips (each level is weighted by this once more)
+    bloomRadius: 0.6,    // falloff of the wider mips (each level is weighted by this once more)
     exposure: 1.0,
     warmth: [1.02, 1.0, 0.98],
     vignette: 0.32,

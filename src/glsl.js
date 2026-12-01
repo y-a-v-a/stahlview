@@ -85,7 +85,7 @@ vec3 skyColor(vec3 dir) {
   col += uTeal * (length(uSunGlow) * 1.6) * s4 * exp(-pow((a - 0.2) / 0.11, 2.0));
   // Light pollution: a low dirty-orange dome, strongest over the densest city.
   float pa = pollutionAz(dir);
-  col += uPollution * pa * (2.2 * exp(-a / 0.014) + exp(-a / 0.04) + 0.14 * exp(-a / 0.12) + 0.02 * exp(-a / 0.5));
+  col += uPollution * pa * (1.6 * exp(-a / 0.010) + 0.4 * exp(-a / 0.028) + 0.04 * exp(-a / 0.1));
   return col;
 }
 // The color of the air between us and a distant surface.
@@ -105,8 +105,8 @@ export const LIGHT_COMMON = /* glsl */ `
 uniform float uTime, uLightsVis, uFocal, uDpr;
 uniform vec3 uExt;
 uniform vec2 uRes;
-uniform float uMinSigma, uMaxSigma, uFarFalloff;
-uniform float uTwAmp, uTwRange, uTwChroma, uShimmer, uWaveScale;
+uniform float uMinSigma, uMaxSigma, uFarFalloff, uNearExp, uNearKnee;
+uniform float uTwAmp, uTwRange, uTwChroma, uShimmer, uWaveScale, uTwCoherent;
 uniform vec2 uWind;
 
 vec3 extinction(float d) { return exp(-d * uExt); }
@@ -123,7 +123,11 @@ vec3 twinkle(vec3 wp, float d, float r1, float r2, float r3, out float turb) {
   float s = 0.5 * sin(t * (1.5 + 2.6 * r1) + r2 * 40.0)
           + 0.3 * sin(t * (3.3 + 3.9 * r2) + r3 * 40.0)
           + 0.2 * sin(t * (6.1 + 2.9 * r3) + r1 * 40.0);
-  float m = max(1.0 + A * s, 0.0);
+  // plus a spatially coherent part: patches of a few hundred meters brighten and dim
+  // together, which survives the averaging of many far lights per pixel
+  float coh = clamp((vnoise3(vec3(wp.xz / 800.0 + uWind * uTime * 0.02, uTime * 1.6)) - 0.5) * 3.2, -1.0, 1.0);
+  float Ac = uTwCoherent * (1.0 - exp(-max(d - 1500.0, 0.0) / (uTwRange * 1.6))) * waves;
+  float m = max(1.0 + A * s + Ac * coh, 0.0);
   float c = uTwChroma * A * smoothstep(9000.0, 30000.0, d);
   return m * vec3(1.0 + c * sin(t * (2.3 + r2) + r1 * 9.0), 1.0, 1.0 + c * sin(t * (2.9 + r3) + r2 * 9.0));
 }
@@ -133,16 +137,23 @@ vec3 twinkle(vec3 wp, float d, float r1, float r2, float r3, out float turb) {
 // ray (screen position unchanged) by roughly the depth range the sprite spans.
 vec4 pullForward(vec4 mv, float sigmaPx, float d, float heightBelowEye) {
   float delta = 3.2 * sigmaPx / uFocal;                  // angular half-height of the sprite
-  float k = clamp(delta * d / max(heightBelowEye, 25.0), 0.0, 0.2);
+  float k = clamp(delta * d / max(heightBelowEye, 25.0), 0.0, 0.1); // capped: limits leaks past ridge crests
   return vec4(mv.xyz * (1.0 - k), 1.0);
 }
 
-// Gaussian sprite sizing with energy conservation for unresolved lights.
-// Returns the sprite sigma in px; writes the peak-intensity factor.
+// Gaussian sprite sizing. Far (unresolved) lights are drawn at the minimum size and
+// dimmed by the area ratio, so the distance merges into a luminous haze. Near lights
+// are capped at a small dab: nearness becomes brightness instead of size, compressed
+// by a soft knee so the foreground never blows out. Writes the peak-intensity factor.
 float spriteSigma(float sigmaWorld, float d, out float energy) {
   float sTrue = sigmaWorld * uFocal / max(d, 1.0);
   float s = clamp(sTrue, uMinSigma, uMaxSigma);
-  energy = pow(min(sTrue / uMinSigma, 1.0), uFarFalloff);
+  if (sTrue < uMinSigma) {
+    energy = pow(sTrue / uMinSigma, uFarFalloff);
+  } else {
+    float b = pow(sTrue / s, uNearExp) - 1.0;   // 0 until the size cap is reached
+    energy = 1.0 + b / (1.0 + b / uNearKnee);
+  }
   return s;
 }
 `;
@@ -151,16 +162,22 @@ float spriteSigma(float sigmaWorld, float d, out float energy) {
 export const SPRITE_FRAG = /* glsl */ `
 varying vec3 vColor;
 varying float vSigma, vSize;
-varying vec4 vShape; // cos, sin, aspect, lumpiness
+varying vec4 vShape; // cos, sin, aspect, pair offset (in σ; 0 = single dab)
 void main() {
   vec2 p = (gl_PointCoord - 0.5) * vSize;
-  p = mat2(vShape.x, -vShape.y, vShape.y, vShape.x) * p;
+  p = mat2(vShape.x, -vShape.y, vShape.y, vShape.x) * p;   // rotated, slightly elongated dab
   p.x *= vShape.z;
-  float r2 = dot(p, p) / (vSigma * vSigma);
-  float g = exp(-0.5 * r2) - 0.011;   // zero at the 3σ sprite edge
+  float is2 = 1.0 / (vSigma * vSigma);
+  float g;
+  if (vShape.w > 0.0) {                                       // a tight pair (two-headed pole, a porch and a window)
+    vec2 o = vec2(vShape.w * vSigma, 0.0);
+    vec2 a = p - o, b = p + o;
+    g = 0.62 * (exp(-0.5 * dot(a, a) * is2) + 0.8 * exp(-0.5 * dot(b, b) * is2));
+  } else {
+    g = exp(-0.5 * dot(p, p) * is2);
+  }
+  g -= 0.011;                                                 // zero at the sprite edge
   if (g <= 0.0) discard;
-  float ang = atan(p.y, p.x);
-  g *= 1.0 + vShape.w * (0.6 * sin(3.0 * ang + vShape.y * 7.0) + 0.4 * sin(5.0 * ang)) * smoothstep(0.2, 2.0, r2);
   gl_FragColor = vec4(vColor * g, 1.0);
 }
 `;
@@ -173,9 +190,12 @@ export function lightCommonUniforms() {
     uMinSigma: { value: c.lights.minSigmaPx },
     uMaxSigma: { value: c.lights.maxSigmaPx },
     uFarFalloff: { value: c.lights.farFalloff },
+    uNearExp: { value: c.lights.nearExp },
+    uNearKnee: { value: c.lights.nearKnee },
     uTwAmp: { value: c.twinkle.amplitude },
     uTwRange: { value: c.twinkle.range },
     uTwChroma: { value: c.twinkle.chroma },
+    uTwCoherent: { value: c.twinkle.coherent },
     uShimmer: { value: c.twinkle.shimmerPx },
     uWaveScale: { value: c.twinkle.waveScale },
     uWind: { value: new THREE.Vector2(...c.twinkle.wind) },

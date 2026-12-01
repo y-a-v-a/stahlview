@@ -34,7 +34,7 @@ export function createHouse() {
   const CX = H.cornerOffset;           // west glass plane at x = CX
   const yF = -H.slabBelowEye;          // floor top
   const yD = yF + H.ceiling;           // deck underside
-  const yB = yD - 0.305;               // beam bottoms (12" I-beams)
+  const yB = yD - 0.26;                // beam bottoms (slender I-beams, drawn a touch lighter than the real 12")
   const OH = H.overhang;
   const XL = -H.eastOffset;            // east glass plane (left)
   const zBack = H.backDistance;
@@ -42,7 +42,7 @@ export function createHouse() {
   const bay = 6.1;                     // 20 ft
   const boxes = [];
   // floor slab, continuing ~0.55 m past the glass as a thin concrete edge
-  boxes.push([XL - 0.55, CX + 0.55, yF - 0.32, yF, -G - 0.55, zBack, MAT.floor]);
+  boxes.push([XL - 0.55, CX + 0.55, yF - 0.18, yF, -G - 0.55, zBack, MAT.floor]);
   // pool terrace on the west, a step down, out to the hillside edge
   boxes.push([CX + 0.55, 15.0, yF - 0.5, yF - 0.18, -G + 1.0, 5.7, MAT.terrace]);
   boxes.push([CX + 0.55, 6.4, yF - 0.5, yF - 0.18, 5.7, 8.0, MAT.terrace]);
@@ -56,12 +56,13 @@ export function createHouse() {
   boxes.push([xEast - 0.06, xEast, yFa, yD + 0.22, zFront - 0.06, zBack + 2, MAT.steel]);
   // I-beams running out toward the view, over the side glass and mid-span
   const ibeam = (x, z0, z1) => {
-    boxes.push([x - 0.075, x + 0.075, yD - 0.016, yD, z0, z1, MAT.steel]);
-    boxes.push([x - 0.006, x + 0.006, yB + 0.016, yD - 0.016, z0, z1, MAT.steel]);
-    boxes.push([x - 0.075, x + 0.075, yB, yB + 0.016, z0, z1, MAT.steel]);
+    boxes.push([x - 0.055, x + 0.055, yD - 0.014, yD, z0, z1, MAT.steel]);
+    boxes.push([x - 0.005, x + 0.005, yB + 0.014, yD - 0.014, z0, z1, MAT.steel]);
+    boxes.push([x - 0.055, x + 0.055, yB, yB + 0.014, z0, z1, MAT.steel]);
   };
   const midX = CX - bay;               // a 20 ft bay from the west corner
-  for (const x of [CX, midX, XL]) ibeam(x, zFront, zBack + 2);
+  for (const x of [CX, XL]) ibeam(x, zFront, zBack + 2);
+  ibeam(midX, H.midBeamOverhang ? zFront : -G, zBack + 2);
   // cross beam over the south glass, out to both side overhangs
   const ibeamX = (z, x0, x1) => {
     boxes.push([x0, x1, yD - 0.016, yD, z - 0.075, z + 0.075, MAT.steel]);
@@ -92,7 +93,6 @@ export function createHouse() {
   boxes.push([midX - 0.022, midX + 0.022, yF, yB, -G - 0.03, -G + 0.03, MAT.frame]); // sliding-panel stile
 
   const geo = mergeBoxes(boxes);
-  const lamps = [new THREE.Vector3(-3.4, yD - 0.55, 6.0), new THREE.Vector3(2.8, yD - 0.45, 9.0)];
 
   const uniforms = {
     ...U,
@@ -100,8 +100,7 @@ export function createHouse() {
     uEyeLocal: { value: new THREE.Vector3() },
     uG: { value: G }, uCX: { value: CX }, uXL: { value: XL }, uYD: { value: yD }, uYF: { value: yF },
     uZFront: { value: zFront }, uXSide: { value: xSide },
-    uLamp0: { value: lamps[0] }, uLamp1: { value: lamps[1] },
-    uLampGain: { value: 1 }, uFov: { value: 38 },
+    uFov: { value: 38 },
   };
 
   const mat = new THREE.ShaderMaterial({
@@ -150,8 +149,8 @@ export function createHouse() {
           float x = vLocal.x / 0.3;
           float fw = fwidth(x);
           float rib = 0.5 + 0.5 * sin(x * 6.2831853);
-          rib = mix(rib, 0.5, smoothstep(0.25, 0.6, fw));
-          albedo = vec3(0.06, 0.06, 0.064) * (0.6 + 0.8 * rib);
+          rib = mix(rib, 0.5, smoothstep(0.12, 0.4, fw));
+          albedo = vec3(0.06, 0.06, 0.064) * (0.86 + 0.28 * rib);
         }
         vec3 col = albedo * ambient(nL, nW, vLocal);
         if (m == 1 && nL.y > 0.5) {
@@ -175,7 +174,7 @@ export function createHouse() {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
 
-  // Glass: almost nothing. A faint fresnel sheen and the reflections of two globe lamps.
+  // Glass: almost nothing — a faint fresnel sheen and ~6 % loss in transmission.
   const glassGeo = new THREE.BufferGeometry();
   const gp = [];
   const quad = (a, b, c, d) => gp.push(...a, ...b, ...c, ...a, ...c, ...d);
@@ -190,36 +189,18 @@ export function createHouse() {
       void main() { vLocal = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
       ${NOISE}
-      uniform vec3 uEyeLocal, uLamp0, uLamp1, uZenith, uHorizon, uPollution;
-      uniform float uG, uCX, uXL, uLampGain, uLightsVis, uTime, uSunEl, uFov;
+      uniform vec3 uEyeLocal, uZenith, uHorizon, uPollution;
+      uniform float uG, uCX, uXL, uLightsVis;
       varying vec3 vLocal;
-      // pane: 0 south, 1 west (x = uCX), 2 east (x = uXL); the lamp seen in it is its mirror image
-      float lampImage(vec3 lamp, vec3 vdir, int pane) {
-        vec3 m = pane == 1 ? vec3(2.0 * uCX - lamp.x, lamp.y, lamp.z)
-               : pane == 2 ? vec3(2.0 * uXL - lamp.x, lamp.y, lamp.z)
-               : vec3(lamp.x, lamp.y, -2.0 * uG - lamp.z);
-        vec3 toM = m - uEyeLocal;
-        float dist = length(toM);
-        float c = dot(vdir, toM / dist);
-        float ang = acos(clamp(c, -1.0, 1.0));
-        float r = 0.13 / dist;                         // angular radius of the globe
-        float x = clamp(ang / r, 0.0, 1.0);
-        // an opal glass globe: bright, softly limb-brightened, with a faint halo
-        float disk = (1.0 - smoothstep(0.88, 1.0, ang / r)) * (0.75 + 0.25 * x * x);
-        float core = exp(-ang * ang / (r * r * 0.07));   // the bulb glowing through the opal glass
-        return disk * 0.35 + core * 1.6 + exp(-ang * ang / (r * r * 3.0)) * 0.08;
-      }
       void main() {
         vec3 vdir = normalize(vLocal - uEyeLocal);
         int pane = abs(vLocal.x - uCX) < 0.01 ? 1 : (abs(vLocal.x - uXL) < 0.01 ? 2 : 0);
         vec3 n = pane == 0 ? vec3(0.0, 0.0, 1.0) : vec3(pane == 1 ? -1.0 : 1.0, 0.0, 0.0);
         float c = min(abs(dot(vdir, n)), 1.0);
         float fres = 0.04 + 0.96 * pow(1.0 - c, 5.0);
-        // what the glass reflects: the dim room (a soft gradient) and the lamps
+        // what the glass reflects: the dim room, as a barely perceptible fresnel sheen
         vec3 room = mix(uZenith * 0.35, uHorizon * 0.25, smoothstep(0.6, -0.6, vdir.y)) + uPollution * 0.6 * uLightsVis;
-        vec3 lampCol = vec3(1.0, 0.66, 0.36) * uLampGain * smoothstep(-2.0, -7.0, uSunEl) * 0.03 * smoothstep(16.0, 30.0, uFov);
-        vec3 col = room * fres * 0.5;
-        col += lampCol * (lampImage(uLamp0, vdir, pane) + 0.6 * lampImage(uLamp1, vdir, pane));
+        vec3 col = room * fres * 0.35;
         // a few faint wipe marks catch the light
         col *= 0.85 + 0.3 * vnoise2(vLocal.xy * vec2(0.8, 3.0) + vLocal.z);
         float a = 0.06;                                 // transmission ≈ 94 %

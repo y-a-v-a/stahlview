@@ -122,6 +122,7 @@ export function createTraffic(paths, terrain, density = 1) {
         vec3 tw = twinkle(wp, d, rnd, fract(rnd * 7.3), fract(rnd * 13.1), turb);
         float vis = max(uLightsVis, 0.35);       // headlights are on before the street lights
         vColor = col * energy * tw * extinction(d) * vis * uTrafficOn;
+        wp.y += sigma * d / uFocal;
         vec4 mv = viewMatrix * vec4(wp, 1.0);
         gl_Position = projectionMatrix * pullForward(mv, sigma, d, uCamPos.y - wp.y);
         vShape = vec4(1.0, 0.0, 1.0, 0.0);

@@ -37,8 +37,8 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 |---|---|
 | `t=0..1` | timeline position (0 = sun +2°, 1 = −18°) |
 | `paused=1` | don't advance the timeline |
-| `heading=deg` | view direction, 0 = north, clockwise (default 175) |
-| `pitch=deg` | (default −5) |
+| `heading=deg` | view direction, 0 = north, clockwise (default 168) |
+| `pitch=deg` | (default −4.5) |
 | `fov=deg` | vertical field of view (default 38) |
 | `ui=0` | no title / clock / scrubber |
 | `house=0` | hide the house |
@@ -46,7 +46,7 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 | `quality=0..1` | fraction of lights drawn (prefix subsample, brightness compensated) |
 | `auto=0` | disable automatic quality reduction on slow frames |
 | `time=s` | freeze the animation clock (twinkle, traffic, aircraft) — for reproducible screenshots |
-| `msaa=0/4/8`, `dpr=1..2`, `bloom=0`, `sway=0` | rendering knobs |
+| `msaa=0/4/8`, `dpr=1..2`, `bloom=0`, `grain=0`, `sway=0` | rendering knobs |
 | `lights=0`, `traffic=0`, `aircraft=0` | hide layers |
 | `debug=1` | landmark labels (from `meta.landmarks`) for composing views |
 
@@ -72,7 +72,7 @@ src/lights.js       the city: one Points draw, switch-on choreography, twinkle,
                     palette; light density map and azimuth glow profile
 src/traffic.js      cars moving along paths.bin, positioned in the vertex shader
 src/aircraft.js     LAX arrivals on the 3° glideslope (+ one departure)
-src/house.js        the living-room corner: steel, glass reflections, polished floor, pool
+src/house.js        the living-room corner: steel, glass sheen, polished floor, pool
 src/post.js         HDR → 7-mip bloom → filmic tone map, vignette, grain, dither
 src/controls.js     drag / zoom / idle sway
 src/ui.js           title, clock, scrubber, keys, cursor hiding
@@ -91,13 +91,17 @@ tools-mock/         `npm run mock` writes plausible fake data to data-mock/
   `CONFIG.lightsVisibility`, so lights are faint against the bright dusk and full at night.
 - **Lights**: each light is a gaussian sprite in an HDR target. Resolved lights have a
   world-space glow size; unresolved ones are clamped to ~1.2 px and dimmed by the area
-  ratio (exponent `farFalloff`), so the distance merges into a luminous haze. Extinction
+  ratio (exponent `farFalloff`), so the distance merges into a luminous haze. Near lights
+  are capped at a small dab (`maxSigmaPx`, defined at 1080 px height) and their nearness
+  becomes brightness through a soft knee (`nearExp`, `nearKnee`); bloom gives the halo. Extinction
   is per channel (blue dies first), so the far city turns amber. Sprites are slid toward
   the eye along the view ray so they don't sink into the grazing terrain.
 - **Twinkle**: per light, three incommensurate sines (1.5–9 Hz) whose amplitude grows
   with range (≈0 at 500 m, 15 % at 5 km, ~45 % at 30 km+) and is modulated by a slowly
-  drifting turbulence field (neighborhoods shimmer in waves), plus faint chromatic flicker
-  and sub-pixel heat-haze displacement near the horizon. All on the GPU.
+  drifting turbulence field (neighborhoods shimmer in waves), a patch-coherent component
+  (`twinkle.coherent`) that survives the averaging of many far lights per pixel, faint
+  chromatic flicker and sub-pixel heat-haze displacement near the horizon. All on the GPU.
+  The shader clock is wrapped to one hour to keep float32 phases precise.
 - **Switch-on**: photocell street lights in spatially coherent waves between −1° and −5°
   with an HPS warm-up from dim pink to amber; shops and neon first; homes and office
   windows at random down to −12°; beacons at −3°; stadiums on for part of the evening;

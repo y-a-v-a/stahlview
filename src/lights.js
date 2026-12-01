@@ -10,18 +10,18 @@ function buildPalette() {
   const list = (arr, w) => arr.map((h) => [L(h), w / arr.length]);
   const sodium = (w) => list(P.sodium, w);
   const table = [];
-  table[0] = [...sodium(0.46), ...list(P.ledWarm, 0.30), ...list(P.ledCool, 0.24)];
-  table[1] = [...sodium(0.55), ...list(P.ledWarm, 0.27), ...list(P.ledCool, 0.18)];
-  table[2] = [...sodium(0.80), ...list(P.ledWarm, 0.14), ...list(P.ledCool, 0.06)];
-  table[3] = [...sodium(0.84), ...list(P.ledWarm, 0.12), ...list(P.ledCool, 0.04)];
+  table[0] = [...sodium(0.58), ...list(P.ledWarm, 0.32), ...list(P.ledCool, 0.10)];
+  table[1] = [...sodium(0.62), ...list(P.ledWarm, 0.30), ...list(P.ledCool, 0.08)];
+  table[2] = [...sodium(0.90), ...list(P.ledWarm, 0.08), ...list(P.ledCool, 0.02)];
+  table[3] = [...sodium(0.92), ...list(P.ledWarm, 0.07), ...list(P.ledCool, 0.01)];
   table[4] = table[3];
   table[5] = [...sodium(0.9), ...list(P.ledWarm, 0.1)];
-  table[6] = [...list(P.ledCool, 0.52), ...list(P.mercury, 0.2), ...list(P.ledWarm, 0.18), ...list(P.sodium, 0.05), ...list(P.accents, 0.05)];
+  table[6] = [...list(P.ledCool, 0.30), ...list(P.mercury, 0.10), ...list(P.ledWarm, 0.35), ...sodium(0.20), ...list(P.accents, 0.05)];
   table[7] = list(P.office, 1);
   table[8] = [[L(P.beacon), 1]];
   table[9] = [[L(P.signal.green), 1]]; // animated in the shader
   table[10] = [...list(P.home, 0.9), ...list(P.ledWarm, 0.06), [L(P.tv), 0.04]];
-  table[11] = [...list(P.ledCool, 0.55), ...list(P.mercury, 0.25), ...sodium(0.17), ...list(P.accents, 0.03)];
+  table[11] = [...list(P.ledCool, 0.30), ...list(P.mercury, 0.12), ...sodium(0.40), ...list(P.ledWarm, 0.15), ...list(P.accents, 0.03)];
   table[12] = [[L(P.runway), 1]];
   table[13] = [[L(P.taxiway), 1]];
   table[14] = [[L(P.apron), 1]];
@@ -82,6 +82,8 @@ export function createLights(L, terrain) {
       uQualityGain: { value: 1 },
       uCull: { value: CONFIG.lights.cullRadius },
       uIrreg: { value: CONFIG.lights.irregularity },
+      uPairs: { value: CONFIG.lights.pairs },
+      uDabAspect: { value: CONFIG.lights.dabAspect },
       uWarmup: { value: new THREE.Vector3(...srgbHexToLinear(P.sodiumWarmup)) },
       uSigG: { value: new THREE.Vector3(...srgbHexToLinear(P.signal.green)) },
       uSigA: { value: new THREE.Vector3(...srgbHexToLinear(P.signal.amber)) },
@@ -93,7 +95,7 @@ export function createLights(L, terrain) {
       ${LIGHT_COMMON}
       uniform float uSunEl;
       uniform float uKindGain[17], uKindSize[17];
-      uniform float uQualityGain, uCull, uIrreg;
+      uniform float uQualityGain, uCull, uIrreg, uPairs, uDabAspect;
       uniform vec3 uWarmup, uSigG, uSigA, uSigR;
       attribute vec4 aMeta;   // kind, weight, rand, rand (0..255)
       attribute vec4 aColor;  // normalized: sqrt-encoded rgb; w·255 = bit7 sodium | 7-bit rand
@@ -119,7 +121,7 @@ export function createLights(L, terrain) {
         float on = 1.0;
         float patchN = vnoise2(position.xz / 2600.0 + 17.0) * 0.7 + vnoise2(position.xz / 700.0) * 0.3;
         if (kind <= 5 || kind == 11) {           // photocells: whole neighborhoods in waves
-          float thr = mix(-0.8, -5.2, clamp(0.78 * patchN + 0.22 * r2, 0.0, 1.0)) + (kind == 11 ? 0.6 : 0.0);
+          float thr = mix(-0.3, -4.2, clamp(0.78 * patchN + 0.22 * r2, 0.0, 1.0)) + (kind == 11 ? 0.5 : 0.0);
           on = rampDown(thr, 0.38);
         } else if (kind == 6) {                  // shops & neon first
           on = rampDown(mix(2.4, -2.5, r2), 0.15);
@@ -165,6 +167,7 @@ export function createLights(L, terrain) {
         float w = aMeta.y / 16.0;
         vColor = col * I * energy * tw * ext * w * uLightsVis * uQualityGain;
 
+        wp.y += sigma * d / uFocal;               // sit the dab on its lamp, not in the ground
         vec4 mv = viewMatrix * vec4(wp, 1.0);
         gl_Position = projectionMatrix * pullForward(mv, sigma, d, uCamPos.y - wp.y);
         // heat-haze: sub-pixel drift near the horizon, coherent across neighborhoods
@@ -173,12 +176,14 @@ export function createLights(L, terrain) {
         vec2 off = vec2(vnoise3(vec3(q, t * 1.7)), vnoise3(vec3(q + 31.0, t * 1.3))) - 0.5;
         gl_Position.xy += off * sh * 2.0 / uRes * gl_Position.w;
 
-        // painterly dabs: the nearest lights get rotated, slightly lumpy, elliptical blobs
-        float big = smoothstep(1.5 * uDpr, 5.0 * uDpr, sigma);
+        // painterly dabs: resolved lights become rotated, slightly elongated blobs, and a
+        // few of them tight pairs — subtle at this scale, but it breaks the mechanical look
+        float near = smoothstep(uMinSigma * 1.05, uMinSigma * 1.6, sigma);
         float ang = r3 * 6.2831853;
-        vShape = vec4(cos(ang), sin(ang), 1.0 + 0.55 * big * r2, 0.22 * big);
+        float pair = (r1 > 1.0 - uPairs && (kind <= 4 || kind == 6 || kind == 10)) ? 1.15 * near : 0.0;
+        vShape = vec4(cos(ang), sin(ang), 1.0 + uDabAspect * near * r2, pair);
         vSigma = sigma;
-        vSize = min(sigma * 6.0, 96.0);
+        vSize = min(sigma * (6.0 + 2.4 * pair), 64.0);
         gl_PointSize = vSize;
         float lum = dot(vColor, vec3(0.3, 0.5, 0.2));
         if (length(rel.xz) < uCull || lum < 1e-4 || mv.z > -1.0) {

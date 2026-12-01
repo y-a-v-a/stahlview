@@ -11,6 +11,7 @@ export const groundUniforms = {
   uDensityBounds: { value: new THREE.Vector4(0, 0, 1, 1) }, // eMin, nMin, 1/width, 1/height (m)
   uHasDensity: { value: 0 },
   uCityHaze: { value: CONFIG.atmosphere.cityHaze },
+  uGroundAlbedo: { value: CONFIG.atmosphere.groundAlbedo },
 };
 
 const VERT = /* glsl */ `
@@ -33,7 +34,7 @@ const FRAG = /* glsl */ `
   uniform vec3 uGroundGlow;
   uniform sampler2D uDensity;
   uniform vec4 uDensityBounds;
-  uniform float uHasDensity, uCityHaze;
+  uniform float uHasDensity, uCityHaze, uGroundAlbedo;
   varying vec3 vWorld;
   varying float vElev;
 
@@ -44,16 +45,25 @@ const FRAG = /* glsl */ `
     r.y = abs(r.y) + rough;
     float c = clamp(-dir.y, 0.0, 1.0);
     float fres = 0.02 + 0.98 * pow(1.0 - c, 5.0);
-    return skyColor(normalize(r)) * fres * 0.62;
+    return skyColor(normalize(r)) * fres * 0.9;
   }
 
   void main() {
     vec3 v = vWorld - uCamPos;
     float d = length(v);
     vec3 dir = v / d;
-    vec3 ground = vec3(0.006, 0.006, 0.008) * (0.5 + 0.5 * smoothstep(-6.0, 0.0, uSunEl));
-    // chaparral and canyons: a little tonal variation so near hills aren't flat cut-outs
-    ground *= 0.6 + 0.8 * vnoise2(vWorld.xz / 55.0) * vnoise2(vWorld.xz / 210.0 + 3.0);
+    // A whisper of form: the slopes are lit by the sky above and, at night, by the
+    // warm glow of the basin they face. Chaparral and canyons vary the tone a little.
+    vec3 nrm = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+    if (nrm.y < 0.0) nrm = -nrm;
+    float nearF = exp(-d / 1500.0);                     // form only where it can be resolved
+    nrm = normalize(mix(vec3(0.0, 1.0, 0.0), nrm, nearF));
+    float pa0 = pollutionAz(vec3(0.0, 0.0, 1.0));
+    vec3 skyAmb = uZenith * 0.9 + uHorizon * 0.35;
+    vec3 basin = uPollution * (0.4 + pa0) * 0.5;
+    float towardBasin = max(dot(nrm, normalize(vec3(0.0, 0.35, 1.0))), 0.0); // the basin lies south
+    vec3 ground = uGroundAlbedo * vec3(1.0, 0.94, 0.86) * (skyAmb * (0.25 + 0.75 * nrm.y) + basin * towardBasin);
+    ground *= mix(1.0, 0.6 + 0.8 * vnoise2(vWorld.xz / 55.0) * vnoise2(vWorld.xz / 210.0 + 3.0), nearF);
     float dens = 0.0;
     if (uHasDensity > 0.5) {
       vec2 uv = (vWorld.xz * vec2(1.0, -1.0) - uDensityBounds.xy) * uDensityBounds.zw;
@@ -64,7 +74,10 @@ const FRAG = /* glsl */ `
     vec3 col = ground;
     if (vElev <= 0.3) col = oceanColor(dir, d);
     float f = 1.0 - exp(-d / uHazeLen);
-    col = mix(col, hazeColor(dir), f);
+    // layered aerial perspective: near haze is thin and cool, far haze pale and luminous,
+    // so successive ridges step back in value
+    vec3 hz = hazeColor(dir);
+    col = mix(col, mix(hz * vec3(0.30, 0.33, 0.42), hz * 1.18, smoothstep(1500.0, 25000.0, d)), f);
     // the low haze over the basin glows with the light of the city beneath it
     float far = 1.0 - exp(-d / 26000.0);
     // (it is a low layer: terrain rising out of it — Palos Verdes, the mountains — stays dark)
