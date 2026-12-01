@@ -17,6 +17,7 @@ export const PARAMS = Object.freeze({
   msaa: num('msaa', 4),
   dpr: num('dpr', null),
   lights: bool('lights', true),
+  buildings: bool('buildings', true),
   traffic: bool('traffic', true),
   aircraft: bool('aircraft', true),
   bloom: bool('bloom', true),

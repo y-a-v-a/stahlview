@@ -141,3 +141,24 @@ repeat count:
 Volumes are either whole buildings or Overture building parts (when a building
 has parts, its parts replace the whole outline). Window lights (kind 7) are
 generated from exactly these volumes, on facades facing the origin.
+
+### buildings.bin: pipeline notes (additive)
+
+- `meta.buildings` also carries `countsBySet` (volumes from: buildings >= 20 m,
+  12-20 m mid-rise within `radii.midrise`, all buildings within `radii.near`),
+  `withWindows`, `parts` (building_part usage stats) and `radii`.
+- Rings: simple, CCW, not closed, >= 3 vertices, area >= 20 m² as dequantized
+  with the formula above (validity is checked on the dequantized u16 values).
+  Exterior ring only (courtyards filled). Volumes are clipped to the lights
+  region by centroid, so a few vertices can lie slightly beyond
+  `lights.bounds.nMax`; `buildings.bounds` covers all of them.
+- Parts of one building may overlap (e.g. US Bank Tower's stepped crown is
+  stacked parts all with base 0); different buildings never overlap by > 70 %.
+- The Stahl House itself is not in buildings.bin (it is `meta.house`).
+- Window lights (kind 7) are on the facade plane, 0.3 m outward, but both
+  files are u16-quantized over ~53 km x 44 km (steps ~0.81 m in e, ~0.68 m in
+  n), so a window can end up to ~0.4 m inside its own wall. Pull window points
+  toward the eye by >= ~0.6 m (or depth-bias them) when testing against bodies.
+- Commercial (6) and home (10) lights that fell inside a volume (between its
+  base and top) are moved onto the nearest facade (+0.3 m outward) and capped
+  below the roof, so the bodies don't swallow them.

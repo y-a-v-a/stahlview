@@ -31,12 +31,14 @@ async function finishGrow(buf, got, value, reader, onBytes, total) {
   return buf.buffer.slice(0, got);
 }
 
-export async function loadData(dir, onProgress) {
+export async function loadData(dir, onProgress, withBuildings = true) {
   const meta = await (await fetch(`${dir}/meta.json`, { cache: 'no-cache' })).json();
   const files = {
     lights: meta.lights.file, paths: meta.paths.file,
     near: meta.terrain.near.file, mid: meta.terrain.mid.file, far: meta.terrain.far.file,
   };
+  // building bodies are optional (older data sets have none)
+  if (withBuildings && meta.buildings?.file && meta.buildings.count > 0) files.buildings = meta.buildings.file;
   // Expected sizes give a smooth progress bar even before headers arrive.
   const expect = {
     lights: meta.lights.count * (meta.lights.stride || 8), paths: 4 + meta.paths.count * 4 + meta.paths.points * 4,
@@ -44,12 +46,18 @@ export async function loadData(dir, onProgress) {
     mid: meta.terrain.mid.width * meta.terrain.mid.height * 2,
     far: meta.terrain.far.width * meta.terrain.far.height * 2,
   };
+  if (files.buildings) expect.buildings = 4 + meta.buildings.count * 8 + (meta.buildings.vertices || meta.buildings.count * 6) * 4;
   const got = Object.fromEntries(Object.keys(files).map((k) => [k, 0]));
   const sum = Object.values(expect).reduce((a, b) => a + b, 0);
   const tick = () => onProgress?.(Object.values(got).reduce((a, b) => a + b, 0) / sum);
   const bufs = {};
   await Promise.all(Object.entries(files).map(async ([k, f]) => {
-    bufs[k] = await fetchWithProgress(`${dir}/${f}`, (n) => { got[k] = Math.min(n, expect[k]); tick(); });
+    try {
+      bufs[k] = await fetchWithProgress(`${dir}/${f}`, (n) => { got[k] = Math.min(n, expect[k]); tick(); });
+    } catch (err) {
+      if (k !== 'buildings') throw err;
+      console.warn('[stahlview] buildings unavailable:', err.message); // feature simply off
+    }
   }));
   return { meta, bufs };
 }
@@ -136,4 +144,27 @@ export function decodePaths(meta, buf) {
     paths.push({ cls, flags, pts });
   }
   return paths;
+}
+
+// Building volumes: { ring: Float32Array [e,n,...] (CCW), top, base (m above ground), flags }
+export function decodeBuildings(meta, buf) {
+  if (!buf || !meta.buildings) return [];
+  const b = meta.buildings.bounds;
+  const dv = new DataView(buf);
+  const se = (b.eMax - b.eMin) / 65535, sn = (b.nMax - b.nMin) / 65535;
+  const count = dv.getUint32(0, true);
+  const out = [];
+  let o = 4;
+  for (let i = 0; i < count && o + 8 <= buf.byteLength; i++) {
+    const n = dv.getUint16(o, true), top = dv.getUint16(o + 2, true) / 10, base = dv.getUint16(o + 4, true) / 10, flags = dv.getUint16(o + 6, true);
+    o += 8;
+    if (o + n * 4 > buf.byteLength) break;
+    const ring = new Float32Array(n * 2);
+    for (let k = 0; k < n; k++, o += 4) {
+      ring[k * 2] = b.eMin + dv.getUint16(o, true) * se;
+      ring[k * 2 + 1] = b.nMin + dv.getUint16(o + 2, true) * sn;
+    }
+    if (n >= 3 && top > base) out.push({ ring, top, base, flags });
+  }
+  return out;
 }

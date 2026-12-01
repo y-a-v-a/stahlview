@@ -85,7 +85,7 @@ vec3 skyColor(vec3 dir) {
   col += uTeal * (length(uSunGlow) * 1.6) * s4 * exp(-pow((a - 0.2) / 0.11, 2.0));
   // Light pollution: a low dirty-orange dome, strongest over the densest city.
   float pa = pollutionAz(dir);
-  col += uPollution * pa * (1.6 * exp(-a / 0.010) + 0.4 * exp(-a / 0.028) + 0.04 * exp(-a / 0.1));
+  col += uPollution * pa * (1.6 * exp(-a / 0.010) + 0.55 * exp(-a / 0.022) + 0.04 * exp(-a / 0.1));
   return col;
 }
 // The color of the air between us and a distant surface.

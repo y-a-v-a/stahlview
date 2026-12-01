@@ -7,7 +7,7 @@ row groups are read (only the needed columns) and rows are filtered on the
 bbox struct. Result: one local parquet per theme in tools/.cache/overture/.
 
 Usage: python3 tools/fetch_overture.py [theme ...]
-  themes: segment building place infrastructure land_use   (default: all)
+  themes: segment building building_part place infrastructure land_use   (default: all)
 """
 import os
 import sys
@@ -32,6 +32,9 @@ THEMES = {
     "building": ("buildings", "building",
                  ["id", "names", "height", "min_height", "num_floors", "is_underground", "subtype",
                   "class", "has_parts", "geometry", "bbox"]),
+    "building_part": ("buildings", "building_part",
+                      ["id", "names", "height", "min_height", "num_floors", "min_floor", "is_underground",
+                       "level", "building_id", "geometry", "bbox"]),
     "place": ("places", "place",
               ["id", "names", "confidence", "basic_category", "taxonomy", "operating_status",
                "geometry", "bbox"]),

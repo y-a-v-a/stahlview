@@ -78,6 +78,44 @@ def main():
             c = a[T["height"] // 2 - 1:T["height"] // 2 + 1, T["width"] // 2 - 1:T["width"] // 2 + 1].mean()
             print(f"     near terrain at origin ~{c:.1f} m (meta groundElevation {meta['origin']['groundElevation']})")
 
+    # buildings.bin
+    from preview import load_buildings
+    import shapely
+    B = meta["buildings"]
+    vols = load_buildings(meta)
+    check(len(vols) == B["count"] and sum(len(v[0]) for v in vols) == B["vertices"],
+          f"buildings.bin parses exactly: {len(vols)} volumes, {B['vertices']} vertices, "
+          f"{os.path.getsize(os.path.join(DATA, B['file']))} bytes")
+    polys = [shapely.Polygon(v[0]) for v in vols]
+    bad = sum(1 for p, v in zip(polys, vols) if len(v[0]) < 3 or not p.is_valid or not p.exterior.is_ccw or p.area < 19.5)
+    for p, v in zip(polys, vols):
+        if len(v[0]) < 3 or not p.is_valid or not p.exterior.is_ccw or p.area < 19.5:
+            print("     bad ring:", len(v[0]), p.is_valid, shapely.is_valid_reason(p), p.exterior.is_ccw, round(p.area, 1), v[1:])
+    check(bad == 0, f"rings simple, CCW, >= 3 vertices, area >= 20 m2 (bad: {bad})")
+    check(all(v[1] > v[2] for v in vols), "top > base for all volumes")
+    check(sum(v[3] & 1 for v in vols) == B["withWindows"], f"flags bit0 count == withWindows ({B['withWindows']})")
+    # every window light sits on a flagged volume's facade, between base and top
+    tree = shapely.STRtree(polys)
+    w7 = np.where(r["kind"] == 7)[0]
+    pts = shapely.points(e[w7], n[w7])
+    pi, vi = tree.query(pts, predicate="dwithin", distance=1.2)
+    fl = np.array([vols[j][3] & 1 for j in vi], bool)
+    hz = r["h"][w7][pi] / 10.0
+    zr = np.array([vols[j][2] - 0.1 for j in vi]), np.array([vols[j][1] + 0.1 for j in vi])
+    good = fl & (hz >= zr[0]) & (hz <= zr[1])
+    onf = np.zeros(len(w7), bool)
+    onf[pi[good]] = True
+    check(onf.mean() > 0.99, f"window lights within 1.2 m of a flagged volume, between its base and top: "
+          f"{100*onf.mean():.2f}%")
+    tops = {}
+    for nm, lat, lon, lo, hi in (("U.S. Bank Tower", 34.0511, -118.2543, 300, 320),
+                                ("Wilshire Grand", 34.0500, -118.2604, 240, 340),
+                                ("Century Plaza Tower I", 34.05945, -118.41387, 165, 185),
+                                ("Capitol Records", 34.1032, -118.3267, 40, 55)):
+        ee, nn = fr.en(lon, lat)
+        hit = [v[1] for p, v in zip(polys, vols) if p.distance(shapely.Point(ee, nn)) < 25]
+        check(hit and lo <= max(hit) <= hi, f"{nm}: tallest volume within 25 m = {max(hit) if hit else None} m")
+
     # spot checks
     def around(lat, lon, rad, kinds):
         ee, nn = fr.en(lon, lat)

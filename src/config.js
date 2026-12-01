@@ -34,8 +34,8 @@ export const CONFIG = {
   sky: {
     keys: [
       //  el,  zenith,                horizon (away),        sunGlow,              belt (pink),          earth shadow,         shadowH, pollution
-      [ 2.0, [0.055, 0.130, 0.400], [0.320, 0.240, 0.270], [1.50, 0.72, 0.30], [0.40, 0.22, 0.30], [0.13, 0.14, 0.22], 0.000, [0.000, 0.000, 0.000]],
-      [ 0.0, [0.042, 0.095, 0.310], [0.260, 0.180, 0.230], [1.35, 0.52, 0.19], [0.44, 0.22, 0.31], [0.10, 0.11, 0.19], 0.012, [0.000, 0.000, 0.000]],
+      [ 2.0, [0.055, 0.135, 0.420], [0.400, 0.285, 0.285], [1.70, 0.80, 0.32], [0.40, 0.22, 0.30], [0.13, 0.14, 0.22], 0.000, [0.000, 0.000, 0.000]],
+      [ 0.0, [0.044, 0.100, 0.330], [0.320, 0.215, 0.255], [1.55, 0.60, 0.21], [0.44, 0.22, 0.31], [0.10, 0.11, 0.19], 0.012, [0.000, 0.000, 0.000]],
       [-2.0, [0.030, 0.068, 0.225], [0.160, 0.112, 0.170], [1.00, 0.34, 0.11], [0.30, 0.15, 0.22], [0.062, 0.074, 0.135], 0.045, [0.004, 0.002, 0.001]],
       [-4.0, [0.020, 0.044, 0.150], [0.068, 0.062, 0.115], [0.58, 0.19, 0.066], [0.11, 0.065, 0.10], [0.036, 0.046, 0.090], 0.085, [0.012, 0.007, 0.003]],
       [-6.0, [0.012, 0.027, 0.095], [0.026, 0.034, 0.080], [0.27, 0.090, 0.036], [0.025, 0.016, 0.028], [0.022, 0.028, 0.058], 0.13, [0.022, 0.012, 0.005]],
@@ -115,6 +115,7 @@ export const CONFIG = {
     groundGlow: [0.008, 0.0045, 0.0022], // faint warm ground light under the street lamps at night
     groundAlbedo: 0.075, // sky-lit terrain (dark chaparral)
     cityHaze: 4.0,       // in-scattered city light in the low haze over the basin (× pollution color)
+    horizonFeather: 1.3, // luminous haze hugging the horizon from below (× pollution color)
   },
 
   twinkle: {
@@ -125,6 +126,21 @@ export const CONFIG = {
     shimmerPx: 0.38,     // sub-pixel heat-haze displacement near the horizon
     waveScale: 1700,     // m, size of the drifting turbulence cells
     wind: [0.9, 0.35],   // m/s-ish drift of the turbulence field (in cell units per 1000 s)
+  },
+
+  // Building bodies: dark masses, not lit architecture.
+  buildings: {
+    albedo: 0.05,        // reflectance of the facades/roofs to sky and city light
+    toneVariation: 0.25, // ± per-building tone, separates overlapping towers
+    topLight: 0.6,       // how much sky the roofs catch (the faint sky-lit top)
+    facadeLift: 0.15,    // facades a touch lighter than roofs so the volume reads
+    glowHeight: 30,      // m: the warm city glow fades up the facade over this height
+    glowGain: 1.0,
+    lampFill: 0.85,      // share of the ground's street-lamp glow that the bodies also receive
+    sink: 3,             // m: walls extend below the lowest ground under the footprint
+    chunkSize: 3000,     // m: spatial chunks for frustum culling
+    skipRadius: 30,      // m around the eye: the house itself is modelled separately
+    facadeClear: 6,      // m: windows/beacons are drawn this far in front of their facade
   },
 
   traffic: {

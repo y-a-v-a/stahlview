@@ -42,7 +42,7 @@ function hashU32(i) {
 // The sodium "amber-ness" of a color decides whether it gets the HPS warm-up.
 const isSodium = (c) => c[0] > 0.6 && c[2] < c[0] * 0.25;
 
-export function createLights(L, terrain) {
+export function createLights(L, terrain, relocate = null) {
   const n = L.n;
   const pos = new Float32Array(n * 3);
   const meta = new Uint8Array(n * 4);
@@ -50,11 +50,17 @@ export function createLights(L, terrain) {
   const pal = buildPalette();
   const lift0 = CONFIG.lights.lift, liftK = CONFIG.lights.liftPerKm / 1000;
   for (let i = 0; i < n; i++) {
-    const e = L.e[i], no = L.no[i];
-    const d = Math.hypot(e, no);
-    const y = terrain.height(e, no) + L.h[i] + lift0 + liftK * d;
-    pos[i * 3] = e; pos[i * 3 + 1] = y; pos[i * 3 + 2] = -no;
+    let e = L.e[i], no = L.no[i], lh = L.h[i];
     const h = hashU32(i);
+    if (relocate && (L.kind[i] === 6 || L.kind[i] === 10)) {
+      const r = relocate(e, no, lh, L.kind[i], ((h >>> 24) & 255) / 255);
+      if (r) { e = r[0]; no = r[1]; lh = r[2]; }
+    }
+    const d = Math.hypot(e, no);
+    // windows and beacons sit on their building: no extra lift
+    const lift = L.kind[i] === 7 || L.kind[i] === 8 ? 0.3 : lift0 + liftK * d;
+    const y = terrain.height(e, no) + lh + lift;
+    pos[i * 3] = e; pos[i * 3 + 1] = y; pos[i * 3 + 2] = -no;
     const k = Math.min(L.kind[i], 16);
     meta[i * 4] = k; meta[i * 4 + 1] = L.weight[i];
     meta[i * 4 + 2] = h & 255; meta[i * 4 + 3] = (h >>> 8) & 255;
@@ -83,6 +89,7 @@ export function createLights(L, terrain) {
       uCull: { value: CONFIG.lights.cullRadius },
       uIrreg: { value: CONFIG.lights.irregularity },
       uPairs: { value: CONFIG.lights.pairs },
+      uFacadeClear: { value: CONFIG.buildings.facadeClear },
       uDabAspect: { value: CONFIG.lights.dabAspect },
       uWarmup: { value: new THREE.Vector3(...srgbHexToLinear(P.sodiumWarmup)) },
       uSigG: { value: new THREE.Vector3(...srgbHexToLinear(P.signal.green)) },
@@ -95,7 +102,7 @@ export function createLights(L, terrain) {
       ${LIGHT_COMMON}
       uniform float uSunEl;
       uniform float uKindGain[17], uKindSize[17];
-      uniform float uQualityGain, uCull, uIrreg, uPairs, uDabAspect;
+      uniform float uQualityGain, uCull, uIrreg, uPairs, uDabAspect, uFacadeClear;
       uniform vec3 uWarmup, uSigG, uSigA, uSigR;
       attribute vec4 aMeta;   // kind, weight, rand, rand (0..255)
       attribute vec4 aColor;  // normalized: sqrt-encoded rgb; w·255 = bit7 sodium | 7-bit rand
@@ -167,9 +174,14 @@ export function createLights(L, terrain) {
         float w = aMeta.y / 16.0;
         vColor = col * I * energy * tw * ext * w * uLightsVis * uQualityGain;
 
-        wp.y += sigma * d / uFocal;               // sit the dab on its lamp, not in the ground
+        bool onBuilding = kind == 7 || kind == 8;
+        if (!onBuilding) wp.y += sigma * d / uFocal;   // sit the dab on its lamp, not in the ground
         vec4 mv = viewMatrix * vec4(wp, 1.0);
-        gl_Position = projectionMatrix * pullForward(mv, sigma, d, uCamPos.y - wp.y);
+        vec4 mvp = pullForward(mv, sigma, d, uCamPos.y - wp.y);
+        // windows and beacons only need to clear their own facade: a few meters, so they
+        // never jump in front of the towers standing before them
+        if (onBuilding) mvp = vec4(mv.xyz * (1.0 - min(uFacadeClear / d, 0.1)), 1.0);
+        gl_Position = projectionMatrix * mvp;
         // heat-haze: sub-pixel drift near the horizon, coherent across neighborhoods
         float sh = uShimmer * uDpr * smoothstep(2500.0, 25000.0, d);
         vec2 q = wp.xz / 260.0;

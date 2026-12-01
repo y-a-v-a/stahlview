@@ -60,6 +60,7 @@ def main():
     lm = json.load(open(os.path.join(CACHE, "lights_meta.json")))
     pm = json.load(open(os.path.join(CACHE, "paths_meta.json")))
     tm = json.load(open(os.path.join(CACHE, "terrain_meta.json")))
+    bm = json.load(open(os.path.join(CACHE, "buildings_meta.json")))
     fr = Frame(o["lat"], o["lon"])
     ground = tm.pop("_groundElevation")
 
@@ -96,6 +97,7 @@ def main():
         "lights": lm,
         "paths": pm,
         "terrain": tm,
+        "buildings": bm,
         "landmarks": marks,
     }
     with open(os.path.join(DATA, "meta.json"), "w") as f:

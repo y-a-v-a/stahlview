@@ -75,7 +75,7 @@
  },
  "lights": {
   "file": "lights.bin",
-  "count": 713855,
+  "count": 713410,
   "stride": 8,
   "bounds": {
    "eMin": -17477.115,
@@ -109,11 +109,11 @@
    "3": 101164,
    "4": 1901,
    "5": 3405,
-   "6": 97993,
-   "7": 173068,
-   "8": 166,
+   "6": 97995,
+   "7": 172660,
+   "8": 128,
    "9": 6516,
-   "10": 94139,
+   "10": 94138,
    "11": 41988,
    "12": 1078,
    "13": 5896,
@@ -206,6 +206,34 @@
    "metersPerPixel": 250.21
   },
   "encoding": "u16: elevation_m = v / 20 - 200"
+ },
+ "buildings": {
+  "file": "buildings.bin",
+  "count": 20720,
+  "vertices": 255593,
+  "bounds": {
+   "eMin": -16998.628,
+   "eMax": 35838.501,
+   "nMin": -43966.356,
+   "nMax": 334.73
+  },
+  "countsBySet": {
+   "tall_ge20m": 4460,
+   "midrise_12_20m": 3656,
+   "near_all": 12604
+  },
+  "withWindows": 4023,
+  "parts": {
+   "buildings_with_parts": 272,
+   "parts_emitted": 831,
+   "parts_dropped": 28,
+   "parts_default_height": 137,
+   "parts_from_floors": 524
+  },
+  "radii": {
+   "midrise": 8000.0,
+   "near": 2500.0
+  }
  },
  "landmarks": [
   {

@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { PARAMS } from './params.js';
 import { U, lightCommonUniforms } from './glsl.js';
-import { loadData, Terrain, decodeLights, decodePaths } from './data.js';
+import { loadData, Terrain, decodeLights, decodePaths, decodeBuildings } from './data.js';
+import { createBuildings, makeRelocator } from './buildings.js';
 import { Timeline, applySky, clockString } from './timeline.js';
 import { createSky, createStars } from './sky.js';
 import { createTerrain, groundUniforms } from './terrain.js';
@@ -35,6 +36,7 @@ const ui = new UI({
     if (k === ' ') timeline.playing = !timeline.playing;
     if (k === 'r') { timeline.t = 0; timeline.playing = true; }
     if (k === 'h' && house) house.visible = !house.visible;
+    if (k === 'b' && buildings) buildings.visible = !buildings.visible;
   },
 });
 const scrubState = { active: false, wasPlaying: true };
@@ -49,7 +51,7 @@ houseCam.rotation.order = 'YXZ';
 const controls = new LookControls(canvas, { heading: PARAMS.heading ?? C.heading, pitch: PARAMS.pitch ?? C.pitch, fov: PARAMS.fov ?? C.fov });
 controls.onActivity = () => ui.activity();
 
-let post, house, lights, traffic, aircraft, stars, sky, meta, quality = 1;
+let post, house, buildings, lights, traffic, aircraft, stars, sky, meta, quality = 1;
 let dpr = 1;
 let bufW = 1, bufH = 1;
 
@@ -81,7 +83,7 @@ async function init() {
   if (!PARAMS.grain) post.composite.uniforms.uGrain.value = 0;
   let data;
   try {
-    data = await loadData(PARAMS.data, (p) => ui.setProgress(p));
+    data = await loadData(PARAMS.data, (p) => ui.setProgress(p), PARAMS.buildings);
   } catch (err) {
     console.error(err);
     ui.message(`Could not load the map data from “${PARAMS.data}/”.`);
@@ -103,7 +105,14 @@ async function init() {
   groundUniforms.uDensityBounds.value.copy(dens.bounds);
   groundUniforms.uHasDensity.value = 1;
   U.uPollAz.value = dens.pollAz;
-  lights = createLights(L, terrain); lights.visible = PARAMS.lights; world.add(lights);
+  let relocate = null;
+  if (data.bufs.buildings) {
+    const vols = decodeBuildings(meta, data.bufs.buildings);
+    buildings = createBuildings(vols, terrain, C.position[0], C.position[1]);
+    world.add(buildings);
+    relocate = makeRelocator(buildings.footprints, C.position[0], C.position[1]);
+  }
+  lights = createLights(L, terrain, relocate); lights.visible = PARAMS.lights; world.add(lights);
   quality = pickQuality();
   lights.setQuality(quality);
   if (PARAMS.traffic) { traffic = createTraffic(paths, terrain, quality < 1 ? 0.6 : 1); world.add(traffic); }
@@ -119,7 +128,7 @@ async function init() {
   ui.setProgress(1);
   ui.loaded();
   loadedAt = performance.now();
-  window.__stats = { lights: L.n, cars: traffic?.count ?? 0, paths: paths.length };
+  window.__stats = { lights: L.n, cars: traffic?.count ?? 0, paths: paths.length, buildings: buildings?.userData ?? null, relocated: relocate?.count() ?? 0 };
   console.info('[stahlview]', window.__stats);
 }
 

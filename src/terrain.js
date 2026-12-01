@@ -12,6 +12,7 @@ export const groundUniforms = {
   uHasDensity: { value: 0 },
   uCityHaze: { value: CONFIG.atmosphere.cityHaze },
   uGroundAlbedo: { value: CONFIG.atmosphere.groundAlbedo },
+  uHorizonFeather: { value: CONFIG.atmosphere.horizonFeather },
 };
 
 const VERT = /* glsl */ `
@@ -34,7 +35,7 @@ const FRAG = /* glsl */ `
   uniform vec3 uGroundGlow;
   uniform sampler2D uDensity;
   uniform vec4 uDensityBounds;
-  uniform float uHasDensity, uCityHaze, uGroundAlbedo;
+  uniform float uHasDensity, uCityHaze, uGroundAlbedo, uHorizonFeather;
   varying vec3 vWorld;
   varying float vElev;
 
@@ -83,6 +84,9 @@ const FRAG = /* glsl */ `
     // (it is a low layer: terrain rising out of it — Palos Verdes, the mountains — stays dark)
     float low = 1.0 - smoothstep(120.0, 450.0, vWorld.y);
     col += uPollution * uCityHaze * far * far * (0.35 * pollutionAz(dir) + dens) * low;
+    // the far city dissolves into a luminous haze just under the horizon
+    float below = max(-(asin(clamp(dir.y, -1.0, 1.0)) + uDip), 0.0);
+    col += uPollution * pollutionAz(dir) * uHorizonFeather * exp(-below / 0.012) * far;
     gl_FragColor = vec4(col, 1.0);
   }`;
 

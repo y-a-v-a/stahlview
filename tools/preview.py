@@ -4,7 +4,7 @@
 Usage:
   python3 tools/preview.py                      # full extent -> .cache/preview_full.png
   python3 tools/preview.py NAME e0 e1 n0 n1 [px]  # window (local meters) -> .cache/preview_NAME.png
-  options: --kinds=7,8 (only these kinds) --nopaths --nolights --gain=X --dot=N --now (ignore weight)
+  options: --kinds=7,8 (only these kinds) --nopaths --nolights --gain=X --dot=N --now (ignore weight) --bodies (draw buildings.bin)
 """
 import json
 import os
@@ -53,6 +53,26 @@ def load_paths(meta):
     return out
 
 
+def load_buildings(meta):
+    """List of (ring e/n array, top m, base m, flags)."""
+    m = meta["buildings"]
+    b = m["bounds"]
+    raw = open(os.path.join(DATA, m["file"]), "rb").read()
+    cnt = int(np.frombuffer(raw, "<u4", 1, 0)[0])
+    off = 4
+    out = []
+    for _ in range(cnt):
+        k, top, base, fl = np.frombuffer(raw, "<u2", 4, off).tolist()
+        off += 8
+        q = np.frombuffer(raw, "<u2", 2 * k, off).reshape(-1, 2)
+        off += 4 * k
+        e = b["eMin"] + q[:, 0] / 65535 * (b["eMax"] - b["eMin"])
+        n = b["nMin"] + q[:, 1] / 65535 * (b["nMax"] - b["nMin"])
+        out.append((np.c_[e, n], top / 10.0, base / 10.0, fl))
+    assert off == len(raw), (off, len(raw))
+    return out
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     opts = {a.split("=")[0]: (a.split("=") + [""])[1] for a in sys.argv[1:] if a.startswith("--")}
@@ -69,6 +89,18 @@ def main():
     img = np.zeros((H, W, 3), np.float64)
     sc = W / (e1 - e0)
 
+    if "--bodies" in opts:
+        from PIL import ImageDraw
+        bim = Image.new("RGB", (W, H))
+        d = ImageDraw.Draw(bim)
+        for ring, top, base, fl in sorted(load_buildings(meta), key=lambda v: v[1]):
+            if ring[:, 0].max() < e0 or ring[:, 0].min() > e1 or ring[:, 1].max() < n0 or ring[:, 1].min() > n1:
+                continue
+            g = int(np.clip(25 + 40 * np.log2(1 + top / 5.0), 25, 230))
+            col = (g // 2, g // 2, g) if fl & 1 else (g, g, g)
+            pts = list(zip(((ring[:, 0] - e0) * sc).tolist(), ((n1 - ring[:, 1]) * sc).tolist()))
+            d.polygon(pts, fill=col, outline=(min(255, g + 40),) * 3)
+        img += np.asarray(bim, np.float64) * 0.8
     if "--nolights" not in opts:
         e, n, h, k, w = load_lights(meta)
         sel = np.ones(e.size, bool)
