@@ -140,6 +140,7 @@ export const CONFIG = {
     sink: 3,             // m: walls extend below the lowest ground under the footprint
     chunkSize: 3000,     // m: spatial chunks for frustum culling
     skipRadius: 30,      // m around the eye: the house itself is modelled separately
+    relocateLights: false, // move shop/home lights found inside a body onto a viewer-facing facade (the pipeline already snaps them)
     facadeClear: 6,      // m: windows/beacons are drawn this far in front of their facade
   },
 

@@ -33,6 +33,7 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 | space | play / pause the sunset |
 | R | replay from sunset |
 | H | hide / show the house |
+| B | hide / show the building bodies |
 | F | fullscreen |
 
 ## URL parameters
@@ -51,7 +52,7 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 | `auto=0` | disable automatic quality reduction on slow frames |
 | `time=s` | freeze the animation clock (twinkle, traffic, aircraft) — for reproducible screenshots |
 | `msaa=0/4/8`, `dpr=1..2`, `bloom=0`, `grain=0`, `sway=0` | rendering knobs |
-| `lights=0`, `traffic=0`, `aircraft=0` | hide layers |
+| `lights=0`, `traffic=0`, `aircraft=0`, `buildings=0` | hide layers |
 | `debug=1` | landmark labels (from `meta.landmarks`) for composing views |
 
 Example screenshot state: `?t=1&paused=1&time=12&heading=116&fov=12&ui=0`.
@@ -72,6 +73,7 @@ src/timeline.js     t → sun elevation → sun/moon/Venus direction, sky unifor
 src/sky.js          full-screen sky (twilight, Belt of Venus, light-pollution dome,
                     setting sun, crescent moon with earthshine), ~80 real bright stars
 src/terrain.js      near/mid/far heightmap meshes + ocean apron, aerial perspective
+src/buildings.js    building bodies from buildings.bin: dark extruded volumes in spatial chunks
 src/lights.js       the city: one Points draw, switch-on choreography, twinkle,
                     palette; light density map and azimuth glow profile
 src/traffic.js      cars moving along paths.bin, positioned in the vertex shader
@@ -82,7 +84,8 @@ src/controls.js     drag / zoom / idle sway
 src/ui.js           title, clock, scrubber, keys, cursor hiding
 vendor/three/       three.js r187 (three.module.js + three.core.js), MIT
 tools/              the data pipeline (separate; see tools/DATA_FORMAT.md)
-tools-mock/         `npm run mock` writes plausible fake data to data-mock/
+tools-mock/         `npm run mock` writes plausible fake data to data-mock/;
+                    make-buildings-mock.mjs writes a synthetic buildings.bin next to the real data (data-bmock/)
 ```
 
 ## How it works (short)
@@ -110,6 +113,14 @@ tools-mock/         `npm run mock` writes plausible fake data to data-mock/
   with an HPS warm-up from dim pink to amber; shops and neon first; homes and office
   windows at random down to −12°; beacons at −3°; stadiums on for part of the evening;
   and at night a few windows go dark and light up again every few minutes.
+- **Building bodies** (optional `buildings.bin`): extruded footprints, walls sunk below the
+  lowest ground under the ring, heights measured from that lowest ground, roofs triangulated
+  with `THREE.ShapeUtils`. Nearly black with the terrain's aerial perspective, a sky-lit top,
+  facades that see the twilight sky they face, a little warm city glow up the lower floors,
+  the ground's street-lamp glow (so they sink into the carpet) and ±25 % tone per building.
+  They write depth (with polygon offset) so they occlude lights and traffic; window and
+  beacon points are drawn 6 m in front of their facade, so they never jump in front of
+  nearer towers. Tunables in `CONFIG.buildings`.
 - **Traffic**: path points live in a float texture; each car does a binary search on
   cumulative length in the vertex shader. A traffic-wave warp makes cars bunch into
   slowly back-propagating jams. Headlights toward you (forward lobe), taillights away.

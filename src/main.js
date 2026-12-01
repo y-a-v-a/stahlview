@@ -110,7 +110,7 @@ async function init() {
     const vols = decodeBuildings(meta, data.bufs.buildings);
     buildings = createBuildings(vols, terrain, C.position[0], C.position[1]);
     world.add(buildings);
-    relocate = makeRelocator(buildings.footprints, C.position[0], C.position[1]);
+    if (CONFIG.buildings.relocateLights) relocate = makeRelocator(buildings.footprints, C.position[0], C.position[1]);
   }
   lights = createLights(L, terrain, relocate); lights.visible = PARAMS.lights; world.add(lights);
   quality = pickQuality();
