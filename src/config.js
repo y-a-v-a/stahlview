@@ -6,19 +6,22 @@ export const CONFIG = {
     sunStart: 2.0,       // deg, last gold on the horizon
     sunEnd: -18.0,       // deg, astronomical night
     duration: 90,        // s of autoplay from t=0 to t=1, then rest in full night
+    // t → sun elevation; the blue hour (−2°…−8°) gets the most time
+    keys: [[0, 2], [0.14, -1], [0.58, -7.8], [0.82, -12.5], [1, -18]],
     // Dec 1 at the house. Used for the sun/moon/star geometry and the clock.
     latitude: 34.1004,
     longitude: -118.3702,
     declination: -21.8,  // sun declination on Dec 1
     solarNoonMinutes: 11 * 60 + 42.5, // local standard time of solar noon (equation of time + longitude)
-    moon: { lag: 19, declination: -23 },    // waxing crescent: hour angle lags the sun by `lag` degrees
+    moon: { lag: 22, declination: -28.5 },  // a young waxing crescent low in the WSW (near the major lunar standstill)
     venus: { lag: 31, declination: -24.5 },
   },
 
   camera: {
     eyeHeight: 2.2,      // m above the DEM ground at the origin (slab + eye)
+    position: [4.2, -11.5], // e, n (m): inside the living room, ~3 m back from the south glass, mid-width
     fov: 38, heading: 175, pitch: -5,
-    headingMin: 95, headingMax: 265, pitchMin: -25, pitchMax: 12,
+    headingMin: 95, headingMax: 290, pitchMin: -25, pitchMax: 12,
     fovMin: 9, fovMax: 55,
     near: 2, far: 260000,
     sway: 0.035,         // m of idle positional sway
@@ -31,19 +34,19 @@ export const CONFIG = {
   sky: {
     keys: [
       //  el,  zenith,                horizon (away),        sunGlow,              belt (pink),          earth shadow,         shadowH, pollution
-      [ 2.0, [0.090, 0.165, 0.360], [0.300, 0.290, 0.330], [1.40, 0.72, 0.30], [0.30, 0.20, 0.24], [0.15, 0.16, 0.22], 0.000, [0.000, 0.000, 0.000]],
-      [ 0.0, [0.062, 0.115, 0.270], [0.240, 0.210, 0.260], [1.25, 0.52, 0.19], [0.40, 0.22, 0.28], [0.12, 0.13, 0.19], 0.012, [0.000, 0.000, 0.000]],
-      [-2.0, [0.040, 0.078, 0.200], [0.150, 0.120, 0.170], [0.95, 0.33, 0.11], [0.30, 0.15, 0.21], [0.070, 0.080, 0.135], 0.045, [0.004, 0.002, 0.001]],
-      [-4.0, [0.024, 0.048, 0.135], [0.075, 0.066, 0.108], [0.56, 0.19, 0.066], [0.11, 0.065, 0.10], [0.040, 0.048, 0.088], 0.085, [0.012, 0.007, 0.003]],
-      [-6.0, [0.014, 0.028, 0.086], [0.036, 0.035, 0.064], [0.27, 0.090, 0.036], [0.025, 0.016, 0.028], [0.022, 0.028, 0.055], 0.13, [0.024, 0.014, 0.006]],
-      [-9.0, [0.0075, 0.0140, 0.044], [0.018, 0.018, 0.034], [0.095, 0.034, 0.017], [0.0, 0.0, 0.0], [0.012, 0.015, 0.030], 0.20, [0.034, 0.019, 0.008]],
-      [-12.0, [0.0046, 0.0068, 0.0205], [0.011, 0.011, 0.019], [0.030, 0.012, 0.008], [0.0, 0.0, 0.0], [0.008, 0.009, 0.016], 0.26, [0.040, 0.022, 0.0095]],
-      [-15.0, [0.0030, 0.0040, 0.0110], [0.008, 0.008, 0.012], [0.008, 0.004, 0.003], [0.0, 0.0, 0.0], [0.006, 0.006, 0.010], 0.30, [0.042, 0.023, 0.010]],
-      [-18.0, [0.0024, 0.0031, 0.0072], [0.006, 0.0062, 0.0090], [0.000, 0.000, 0.000], [0.0, 0.0, 0.0], [0.005, 0.005, 0.008], 0.30, [0.043, 0.0235, 0.0102]],
+      [ 2.0, [0.070, 0.155, 0.400], [0.215, 0.235, 0.345], [1.40, 0.70, 0.28], [0.36, 0.21, 0.27], [0.15, 0.16, 0.22], 0.000, [0.000, 0.000, 0.000]],
+      [ 0.0, [0.050, 0.105, 0.300], [0.170, 0.165, 0.260], [1.25, 0.50, 0.18], [0.42, 0.22, 0.29], [0.12, 0.13, 0.19], 0.012, [0.000, 0.000, 0.000]],
+      [-2.0, [0.036, 0.074, 0.210], [0.120, 0.105, 0.165], [0.95, 0.33, 0.11], [0.30, 0.15, 0.21], [0.070, 0.080, 0.135], 0.045, [0.004, 0.002, 0.001]],
+      [-4.0, [0.022, 0.047, 0.140], [0.060, 0.060, 0.112], [0.56, 0.19, 0.066], [0.11, 0.065, 0.10], [0.040, 0.048, 0.088], 0.085, [0.012, 0.007, 0.003]],
+      [-6.0, [0.012, 0.027, 0.090], [0.026, 0.033, 0.074], [0.27, 0.090, 0.036], [0.025, 0.016, 0.028], [0.022, 0.028, 0.055], 0.13, [0.024, 0.014, 0.006]],
+      [-9.0, [0.0062, 0.0130, 0.046], [0.012, 0.016, 0.040], [0.095, 0.034, 0.017], [0.0, 0.0, 0.0], [0.012, 0.015, 0.030], 0.20, [0.026, 0.014, 0.006]],
+      [-12.0, [0.0036, 0.0058, 0.0190], [0.0060, 0.0078, 0.0175], [0.030, 0.012, 0.008], [0.0, 0.0, 0.0], [0.008, 0.009, 0.016], 0.26, [0.030, 0.016, 0.0068]],
+      [-15.0, [0.0022, 0.0032, 0.0098], [0.0038, 0.0052, 0.0125], [0.008, 0.004, 0.003], [0.0, 0.0, 0.0], [0.006, 0.006, 0.010], 0.30, [0.032, 0.0165, 0.0068]],
+      [-18.0, [0.0017, 0.0024, 0.0072], [0.0030, 0.0042, 0.0105], [0.000, 0.000, 0.000], [0.0, 0.0, 0.0], [0.005, 0.005, 0.008], 0.30, [0.033, 0.017, 0.0068]],
     ],
     teal: [0.00, 0.020, 0.018],        // the thin green-teal band between the warm glow and the blue (scaled with sunGlow)
-    sunDisk: [60, 26, 7],             // HDR radiance of the setting sun's disk
-    moon: [1.6, 1.45, 1.25], earthshine: 0.035,
+    sunDisk: [28, 11, 2.6],             // HDR radiance of the setting sun's disk
+    moon: [4.0, 3.6, 3.1], earthshine: 0.004,
     dither: 1.0,
   },
 
@@ -70,29 +73,29 @@ export const CONFIG = {
 
   // Per kind: [gain (HDR peak of a resolved sprite), sigma (m, apparent glow size)]
   kinds: [
-    [3.2, 2.2], // 0 street_residential
-    [3.6, 2.4], // 1 street_tertiary
-    [4.6, 2.8], // 2 street_secondary
-    [5.0, 3.0], // 3 street_primary
-    [5.0, 3.0], // 4 street_trunk
-    [4.0, 3.0], // 5 freeway_fixture
-    [3.0, 2.6], // 6 commercial
-    [1.5, 1.1], // 7 window_tower
-    [5.0, 1.6], // 8 beacon
-    [3.0, 1.4], // 9 signal
-    [1.5, 1.4], // 10 home
-    [3.0, 2.2], // 11 service
-    [4.5, 1.6], // 12 runway
-    [3.0, 1.4], // 13 taxiway
-    [6.0, 4.0], // 14 apron
-    [9.0, 5.0], // 15 port
-    [14.0, 7.0], // 16 sports
+    [1.98, 1.1], // 0 street_residential
+    [2.23, 1.2], // 1 street_tertiary
+    [2.85, 1.4], // 2 street_secondary
+    [3.1, 1.5], // 3 street_primary
+    [3.1, 1.5], // 4 street_trunk
+    [2.48, 1.5], // 5 freeway_fixture
+    [1.86, 1.3], // 6 commercial
+    [0.93, 0.55], // 7 window_tower
+    [3.1, 0.8], // 8 beacon
+    [0.81, 0.6], // 9 signal
+    [0.93, 0.7], // 10 home
+    [1.86, 1.1], // 11 service
+    [2.79, 0.8], // 12 runway
+    [1.86, 0.7], // 13 taxiway
+    [3.72, 2], // 14 apron
+    [5.58, 2.5], // 15 port
+    [8.68, 3.5], // 16 sports
   ],
 
   lights: {
-    minSigmaPx: 0.62,    // CSS px; unresolved lights are drawn this size and dimmed by area
-    maxSigmaPx: 7.0,
-    farFalloff: 1.55,    // exponent of the area-dimming (2 = physical inverse square)
+    minSigmaPx: 0.6,    // CSS px; unresolved lights are drawn this size and dimmed by area
+    maxSigmaPx: 3.2,
+    farFalloff: 1.85,    // exponent of the area-dimming (2 = physical inverse square)
     lift: 1.5,           // m above ground, plus liftPerKm per km of distance
     liftPerKm: 0.25,
     irregularity: 0.35,  // ± size jitter
@@ -101,10 +104,11 @@ export const CONFIG = {
 
   atmosphere: {
     // Extinction length per channel (m). Blue dies first → distant lights redden.
-    extinction: [62000, 41000, 23000],
-    hazeLength: 13000,   // m, aerial perspective of the terrain
-    nightHazeLength: 22000,
-    groundGlow: [0.030, 0.016, 0.008], // faint warm ground light under the street lamps at night
+    extinction: [42000, 23000, 11000],
+    hazeLength: 7000,    // m, aerial perspective of the terrain at dusk (LA haze)
+    nightHazeLength: 20000,
+    groundGlow: [0.008, 0.0045, 0.0022], // faint warm ground light under the street lamps at night
+    cityHaze: 4.0,       // in-scattered city light in the low haze over the basin (× pollution color)
   },
 
   twinkle: {
@@ -119,14 +123,14 @@ export const CONFIG = {
   traffic: {
     // cars per km per direction, speed range m/s
     classes: [
-      { density: 52, speed: [20, 30], lanes: 4 }, // motorway
+      { density: 110, speed: [20, 30], lanes: 4 }, // motorway (per carriageway)
       { density: 13, speed: [10, 15], lanes: 2 }, // trunk
-      { density: 9, speed: [8, 14], lanes: 2 },   // primary
-      { density: 4.5, speed: [8, 13], lanes: 1 }, // secondary
+      { density: 13, speed: [8, 14], lanes: 2 },  // primary
+      { density: 6, speed: [8, 13], lanes: 1 },   // secondary
     ],
-    headGain: 4.2, tailGain: 2.0, sigma: 1.6,
+    headGain: 3.2, tailGain: 1.8, sigma: 1.2,
     jam: 0.72,           // 0..1 strength of the traffic-wave clumping
-    maxCars: 90000,
+    maxCars: 180000,
   },
 
   aircraft: {
@@ -137,16 +141,22 @@ export const CONFIG = {
 
   house: {
     heading: 180,        // HOUSE_HEADING: the direction the main glass wall faces (deg, 0 = north)
-    glassDistance: 2.5,  // m from the eye to the glass
-    cornerOffset: 3.2,   // m to the right of the eye: the cantilevered corner column
-    ceiling: 2.75, slabBelowEye: 1.6, overhang: 2.45,
+    // Real footprint (meta.house.footprint): living wing e 0…9.2, south glass at n −14.6.
+    glassDistance: 3.1,  // m from the eye to the south glass
+    cornerOffset: 4.1,   // m to the right of the eye: the west glass (pool side) and the corner column
+    eastOffset: 5.0,     // m to the left of the eye: the east glass
+    backDistance: 12.0,  // m behind the eye: where the living wing meets the bedroom wing
+    ceiling: 2.75, slabBelowEye: 1.6, overhang: 2.4,
+    // pool (meta.house.pool) as rectangles in house-local coordinates relative to the eye:
+    // [x0, x1, z0, z1], x to the right (west), z backwards (north)
+    pool: [[4.2, 14.2, 8.0, 12.0], [6.4, 14.2, 5.7, 8.0]],
   },
 
   post: {
-    bloomStrength: 0.085,
-    bloomRadius: 0.82,   // how much the wide mips contribute (0..1)
+    bloomStrength: 0.03,
+    bloomRadius: 0.7,    // falloff of the wider mips (each level is weighted by this once more)
     exposure: 1.0,
-    warmth: [1.025, 1.0, 0.965],
+    warmth: [1.02, 1.0, 0.98],
     vignette: 0.32,
     grain: 0.022,
     streak: 0.0,         // anamorphic streak on the brightest sources (0 = off)

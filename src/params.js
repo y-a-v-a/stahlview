@@ -16,6 +16,7 @@ export const PARAMS = Object.freeze({
   auto: bool('auto', true),       // automatic quality reduction on slow frames
   msaa: num('msaa', 4),
   dpr: num('dpr', null),
+  lights: bool('lights', true),
   traffic: bool('traffic', true),
   aircraft: bool('aircraft', true),
   bloom: bool('bloom', true),

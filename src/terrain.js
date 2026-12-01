@@ -10,6 +10,7 @@ export const groundUniforms = {
   uDensity: { value: null },
   uDensityBounds: { value: new THREE.Vector4(0, 0, 1, 1) }, // eMin, nMin, 1/width, 1/height (m)
   uHasDensity: { value: 0 },
+  uCityHaze: { value: CONFIG.atmosphere.cityHaze },
 };
 
 const VERT = /* glsl */ `
@@ -28,11 +29,11 @@ const FRAG = /* glsl */ `
   ${NOISE}
   ${SKY}
   uniform vec3 uCamPos;
-  uniform float uHazeLen, uSunEl, uLightsVis, uTime;
+  uniform float uHazeLen, uLightsVis, uTime;
   uniform vec3 uGroundGlow;
   uniform sampler2D uDensity;
   uniform vec4 uDensityBounds;
-  uniform float uHasDensity;
+  uniform float uHasDensity, uCityHaze;
   varying vec3 vWorld;
   varying float vElev;
 
@@ -50,16 +51,25 @@ const FRAG = /* glsl */ `
     vec3 v = vWorld - uCamPos;
     float d = length(v);
     vec3 dir = v / d;
-    vec3 ground = vec3(0.010, 0.010, 0.013) * (0.6 + 0.4 * smoothstep(-6.0, 0.0, uSunEl));
+    vec3 ground = vec3(0.006, 0.006, 0.008) * (0.5 + 0.5 * smoothstep(-6.0, 0.0, uSunEl));
+    // chaparral and canyons: a little tonal variation so near hills aren't flat cut-outs
+    ground *= 0.6 + 0.8 * vnoise2(vWorld.xz / 55.0) * vnoise2(vWorld.xz / 210.0 + 3.0);
+    float dens = 0.0;
     if (uHasDensity > 0.5) {
       vec2 uv = (vWorld.xz * vec2(1.0, -1.0) - uDensityBounds.xy) * uDensityBounds.zw;
-      float dens = texture2D(uDensity, uv).r;
+      dens = texture2D(uDensity, uv).r;
+      dens *= step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
       ground += uGroundGlow * dens * dens * uLightsVis;
     }
     vec3 col = ground;
     if (vElev <= 0.3) col = oceanColor(dir, d);
     float f = 1.0 - exp(-d / uHazeLen);
     col = mix(col, hazeColor(dir), f);
+    // the low haze over the basin glows with the light of the city beneath it
+    float far = 1.0 - exp(-d / 26000.0);
+    // (it is a low layer: terrain rising out of it — Palos Verdes, the mountains — stays dark)
+    float low = 1.0 - smoothstep(120.0, 450.0, vWorld.y);
+    col += uPollution * uCityHaze * far * far * (0.35 * pollutionAz(dir) + dens) * low;
     gl_FragColor = vec4(col, 1.0);
   }`;
 

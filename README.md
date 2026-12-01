@@ -1,0 +1,131 @@
+# Case Study House Nº 22
+
+Dusk over Los Angeles, seen from the living room of the Stahl House (Pierre Koenig,
+1959, 1635 Woods Drive). The sun sets over the Pacific, the basin fills with haze,
+and the city switches on — street by street, from the real map — until the whole
+grid lies under the glass as a carpet of amber and white light that breathes in the
+warm air rising off the basin.
+
+three.js (WebGL2), plain ES modules, no build step, no network at runtime.
+
+## Run
+
+```sh
+npm start            # → http://localhost:8022/
+```
+
+Any static file server works (`python3 -m http.server`); all URLs are relative, so
+the folder can be published as-is on GitHub Pages. The map data in `data/` is
+~8.5 MB and is fetched once with a hairline progress bar.
+
+The piece autoplays from the last sunlight (sun +2°) into astronomical night (−18°)
+in about 90 s and then stays in the night, which is meant to be lingered in.
+
+| Input | |
+|---|---|
+| drag | look around (with inertia) |
+| wheel / pinch | zoom (FOV 55° … 9°) — telephoto into downtown or down an avenue |
+| hairline at the bottom | scrub through dusk (appears on mouse move) |
+| space | play / pause the sunset |
+| R | replay from sunset |
+| H | hide / show the house |
+| F | fullscreen |
+
+## URL parameters
+
+| param | meaning |
+|---|---|
+| `t=0..1` | timeline position (0 = sun +2°, 1 = −18°) |
+| `paused=1` | don't advance the timeline |
+| `heading=deg` | view direction, 0 = north, clockwise (default 175) |
+| `pitch=deg` | (default −5) |
+| `fov=deg` | vertical field of view (default 38) |
+| `ui=0` | no title / clock / scrubber |
+| `house=0` | hide the house |
+| `data=dir` | data directory (default `data`; `data-mock` for the generated mock) |
+| `quality=0..1` | fraction of lights drawn (prefix subsample, brightness compensated) |
+| `auto=0` | disable automatic quality reduction on slow frames |
+| `time=s` | freeze the animation clock (twinkle, traffic, aircraft) — for reproducible screenshots |
+| `msaa=0/4/8`, `dpr=1..2`, `bloom=0`, `sway=0` | rendering knobs |
+| `lights=0`, `traffic=0`, `aircraft=0` | hide layers |
+| `debug=1` | landmark labels (from `meta.landmarks`) for composing views |
+
+Example screenshot state: `?t=1&paused=1&time=12&heading=116&fov=12&ui=0`.
+
+## Files
+
+```
+index.html          page, import map, UI markup
+server.mjs          tiny static server for `npm start`
+src/config.js       ALL art direction: sky keyframes, palette, per-kind gains/sizes,
+                    extinction, twinkle, traffic, aircraft, house dimensions, post
+src/main.js         setup, render loop, auto quality, context loss, debug labels
+src/params.js       URL parameters
+src/data.js         loader (progress), terrain height grids, binary decoders
+src/glsl.js         shared uniforms + GLSL chunks (earth curvature, noise, sky model,
+                    extinction, scintillation, sprite sizing)
+src/timeline.js     t → sun elevation → sun/moon/Venus direction, sky uniforms, clock
+src/sky.js          full-screen sky (twilight, Belt of Venus, light-pollution dome,
+                    setting sun, crescent moon with earthshine), ~80 real bright stars
+src/terrain.js      near/mid/far heightmap meshes + ocean apron, aerial perspective
+src/lights.js       the city: one Points draw, switch-on choreography, twinkle,
+                    palette; light density map and azimuth glow profile
+src/traffic.js      cars moving along paths.bin, positioned in the vertex shader
+src/aircraft.js     LAX arrivals on the 3° glideslope (+ one departure)
+src/house.js        the living-room corner: steel, glass reflections, polished floor, pool
+src/post.js         HDR → 7-mip bloom → filmic tone map, vignette, grain, dither
+src/controls.js     drag / zoom / idle sway
+src/ui.js           title, clock, scrubber, keys, cursor hiding
+vendor/three/       three.js r187 (three.module.js + three.core.js), MIT
+tools/              the data pipeline (separate; see tools/DATA_FORMAT.md)
+tools-mock/         `npm run mock` writes plausible fake data to data-mock/
+```
+
+## How it works (short)
+
+- **Coordinates**: local meters around the house (x = east, y = up, z = −north). Every
+  world-space vertex shader drops y by d²/(2R(1−k)) (R = 6371 km, refraction k = 0.13),
+  which puts Palos Verdes and Catalina where they belong on a true horizon.
+- **Exposure adaptation** is art-directed: the sky is authored in display-referred units
+  per sun elevation (`CONFIG.sky.keys`), and the city's brightness follows
+  `CONFIG.lightsVisibility`, so lights are faint against the bright dusk and full at night.
+- **Lights**: each light is a gaussian sprite in an HDR target. Resolved lights have a
+  world-space glow size; unresolved ones are clamped to ~1.2 px and dimmed by the area
+  ratio (exponent `farFalloff`), so the distance merges into a luminous haze. Extinction
+  is per channel (blue dies first), so the far city turns amber. Sprites are slid toward
+  the eye along the view ray so they don't sink into the grazing terrain.
+- **Twinkle**: per light, three incommensurate sines (1.5–9 Hz) whose amplitude grows
+  with range (≈0 at 500 m, 15 % at 5 km, ~45 % at 30 km+) and is modulated by a slowly
+  drifting turbulence field (neighborhoods shimmer in waves), plus faint chromatic flicker
+  and sub-pixel heat-haze displacement near the horizon. All on the GPU.
+- **Switch-on**: photocell street lights in spatially coherent waves between −1° and −5°
+  with an HPS warm-up from dim pink to amber; shops and neon first; homes and office
+  windows at random down to −12°; beacons at −3°; stadiums on for part of the evening;
+  and at night a few windows go dark and light up again every few minutes.
+- **Traffic**: path points live in a float texture; each car does a binary search on
+  cumulative length in the vertex shader. A traffic-wave warp makes cars bunch into
+  slowly back-propagating jams. Headlights toward you (forward lobe), taillights away.
+- **Post**: 13-tap/Karis downsample and tent upsample bloom over 7 mips, a filmic
+  shoulder that keeps darks linear and lets bright sources bleed toward white while
+  preserving hue, vignette, grain and triangular dither (no banding in the dark sky).
+
+## Performance
+
+Designed for laptop GPUs: ~714k static lights + ~150k cars, each a 3–20 px point
+sprite with all animation in the vertex shader; no per-frame CPU loops over lights
+(only ~80 stars and ~45 aircraft lights are updated on the CPU). If the average frame
+time exceeds 24 ms the light count is reduced (any prefix of `lights.bin` is a uniform
+subsample, brightness-compensated). Small touch devices start at `quality=0.5`.
+Device pixel ratio is capped at 2. Rendering pauses in hidden tabs.
+
+## Data and credits
+
+- Map data: © [Overture Maps Foundation](https://overturemaps.org) and
+  © OpenStreetMap contributors (ODbL). Elevation: AWS Terrain Tiles (Mapzen / Terrarium;
+  sources include USGS 3DEP, SRTM, GMTED, ETOPO1). See `tools/` and
+  `tools/DATA_FORMAT.md` for how `data/` is produced.
+- [three.js](https://threejs.org) (MIT).
+- The Stahl House, Case Study House #22, by Pierre Koenig (1959–60); the house model here
+  is a simplified, approximate homage built on its real footprint.
+- Inspiration: Alex Israel's aerial night paintings of Los Angeles; Julius Shulman's 1960
+  photograph of the living room at night; David Hockney's LA.

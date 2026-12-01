@@ -71,7 +71,7 @@ export function createLights(L, terrain) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('aMeta', new THREE.BufferAttribute(meta, 4));
-  geo.setAttribute('aColor', new THREE.BufferAttribute(color, 4));
+  geo.setAttribute('aColor', new THREE.BufferAttribute(color, 4, true));
   const kinds = CONFIG.kinds;
   const P = CONFIG.palette;
   const mat = new THREE.ShaderMaterial({
@@ -96,7 +96,7 @@ export function createLights(L, terrain) {
       uniform float uQualityGain, uCull, uIrreg;
       uniform vec3 uWarmup, uSigG, uSigA, uSigR;
       attribute vec4 aMeta;   // kind, weight, rand, rand (0..255)
-      attribute vec4 aColor;  // sqrt-encoded rgb, bit7 sodium | 7 bit rand
+      attribute vec4 aColor;  // normalized: sqrt-encoded rgb; w·255 = bit7 sodium | 7-bit rand
       varying vec3 vColor;
       varying float vSigma, vSize;
       varying vec4 vShape;
@@ -106,8 +106,9 @@ export function createLights(L, terrain) {
       void main() {
         int kind = int(aMeta.x + 0.5);
         float r1 = aMeta.z / 255.0, r2 = aMeta.w / 255.0;
-        float sodium = step(127.5, aColor.w);
-        float r3 = mod(aColor.w, 128.0) / 127.0;
+        float cw = floor(aColor.w * 255.0 + 0.5);
+        float sodium = step(127.5, cw);
+        float r3 = mod(cw, 128.0) / 127.0;
         vec3 col = aColor.rgb * aColor.rgb;
 
         vec3 wp = earthCurve(position);
@@ -139,7 +140,8 @@ export function createLights(L, terrain) {
         }
         // A just-struck HPS lamp glows dim and pinkish before reaching full amber.
         if (sodium > 0.5) col = mix(uWarmup * 0.25, col, smoothstep(0.0, 1.0, on));
-        float I = uKindGain[kind] * on * on;
+        // lamps differ: wattage, age, dirt, shielding — a skewed spread of brightness
+        float I = uKindGain[kind] * on * on * (0.3 + 1.6 * r3 * r3);
 
         // ---- animated kinds ----
         float t = uTime;
@@ -164,7 +166,7 @@ export function createLights(L, terrain) {
         vColor = col * I * energy * tw * ext * w * uLightsVis * uQualityGain;
 
         vec4 mv = viewMatrix * vec4(wp, 1.0);
-        gl_Position = projectionMatrix * mv;
+        gl_Position = projectionMatrix * pullForward(mv, sigma, d, uCamPos.y - wp.y);
         // heat-haze: sub-pixel drift near the horizon, coherent across neighborhoods
         float sh = uShimmer * uDpr * smoothstep(2500.0, 25000.0, d);
         vec2 q = wp.xz / 260.0;

@@ -54,7 +54,7 @@ export function createSky() {
           if (rr < 1.15) {
             vec3 n = vec3(q, sqrt(max(1.0 - rr, 0.0)));
             vec3 s = vec3(dot(uSunDir, r), dot(uSunDir, u), dot(uSunDir, -f));
-            float lit = smoothstep(-0.02, 0.06, dot(n, normalize(s)));
+            float lit = smoothstep(-0.05, 0.12, dot(n, normalize(s)));
             float edge = 1.0 - smoothstep(0.92, 1.08, rr);
             float mottled = 0.85 + 0.15 * vnoise2(q * 4.0 + 3.0);
             float lowRed = smoothstep(-0.01, 0.12, alt);

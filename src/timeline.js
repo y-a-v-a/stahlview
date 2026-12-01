@@ -6,7 +6,15 @@ const D2R = Math.PI / 180;
 const TL = CONFIG.timeline;
 const sinPhi = Math.sin(TL.latitude * D2R), cosPhi = Math.cos(TL.latitude * D2R);
 
-export const sunElevationAt = (t) => TL.sunStart + (TL.sunEnd - TL.sunStart) * t;
+export function sunElevationAt(t) {
+  const k = TL.keys;
+  if (!k) return TL.sunStart + (TL.sunEnd - TL.sunStart) * t;
+  for (let i = 1; i < k.length; i++) if (t <= k[i][0]) {
+    const f = (t - k[i - 1][0]) / (k[i][0] - k[i - 1][0]);
+    return k[i - 1][1] + (k[i][1] - k[i - 1][1]) * f;
+  }
+  return k[k.length - 1][1];
+}
 
 // Afternoon hour angle (deg) at which the sun reaches elevation `el`.
 export function hourAngleForElevation(el, decl = TL.declination) {

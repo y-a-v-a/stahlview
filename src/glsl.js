@@ -68,7 +68,7 @@ vec3 skyColor(vec3 dir) {
   float a = max(asin(clamp(dir.y, -1.0, 1.0)) + uDip, 0.0);
   vec2 sd = normalize(uSunDir.xz + vec2(1e-5, 0.0));
   vec2 vd = normalize(dir.xz + vec2(1e-5, 0.0));
-  float sunSide = 0.5 + 0.5 * dot(sd, vd);
+  float sunSide = clamp(0.5 + 0.5 * dot(sd, vd), 0.0, 1.0);
   float anti = pow(1.0 - sunSide, 1.6);
 
   vec3 col = mix(uHorizon, uZenith, pow(clamp(a / 1.5708, 0.0, 1.0), 0.42));
@@ -79,19 +79,24 @@ vec3 skyColor(vec3 dir) {
   col += uBelt * belt * anti;
   // Twilight glow over the sunset: a tight hot band and a broad pink-orange dome.
   float s4 = sunSide * sunSide; s4 *= s4;
-  col += uSunGlow * s4 * exp(-a / 0.07);
-  col += uSunGlow * vec3(0.95, 0.72, 0.85) * 0.32 * sunSide * sunSide * exp(-a / 0.32);
+  float s8 = s4 * s4;
+  col += uSunGlow * (0.75 * s8 * s8 + 0.25 * s4) * exp(-a / 0.075);
+  col += uSunGlow * vec3(0.95, 0.70, 0.88) * 0.30 * s4 * exp(-a / 0.30);
   col += uTeal * (length(uSunGlow) * 1.6) * s4 * exp(-pow((a - 0.2) / 0.11, 2.0));
   // Light pollution: a low dirty-orange dome, strongest over the densest city.
   float pa = pollutionAz(dir);
-  col += uPollution * pa * (exp(-a / 0.045) + 0.45 * exp(-a / 0.20) + 0.12 * exp(-a / 0.8));
+  col += uPollution * pa * (2.2 * exp(-a / 0.014) + exp(-a / 0.04) + 0.14 * exp(-a / 0.12) + 0.02 * exp(-a / 0.5));
   return col;
 }
 // The color of the air between us and a distant surface.
+// Below the horizon the air is lit less directly than the sky above it: a cooler,
+// mauve-blue version of the horizon sky (warm only toward the sunset and the city glow).
 vec3 hazeColor(vec3 dir) {
   vec3 h = normalize(vec3(dir.x, 0.0, dir.z));
-  h.y = 0.012 - uDip;
-  return skyColor(normalize(h)) * 0.92;
+  h.y = 0.01 - uDip;
+  vec3 sky = skyColor(normalize(h));
+  vec3 cool = uShadow * 1.15 + uHorizon * 0.35 + uPollution * pollutionAz(dir) * 0.5;
+  return mix(sky, cool, 0.5) * 0.9;
 }
 `;
 
@@ -121,6 +126,15 @@ vec3 twinkle(vec3 wp, float d, float r1, float r2, float r3, out float turb) {
   float m = max(1.0 + A * s, 0.0);
   float c = uTwChroma * A * smoothstep(9000.0, 30000.0, d);
   return m * vec3(1.0 + c * sin(t * (2.3 + r2) + r1 * 9.0), 1.0, 1.0 + c * sin(t * (2.9 + r3) + r2 * 9.0));
+}
+
+// A point sprite has a single depth, so on a grazing view of the ground its lower
+// half would sink into the terrain. Slide the vertex toward the eye along the view
+// ray (screen position unchanged) by roughly the depth range the sprite spans.
+vec4 pullForward(vec4 mv, float sigmaPx, float d, float heightBelowEye) {
+  float delta = 3.2 * sigmaPx / uFocal;                  // angular half-height of the sprite
+  float k = clamp(delta * d / max(heightBelowEye, 25.0), 0.0, 0.2);
+  return vec4(mv.xyz * (1.0 - k), 1.0);
 }
 
 // Gaussian sprite sizing with energy conservation for unresolved lights.

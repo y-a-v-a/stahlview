@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Case Study House Nº 22</title>
+<meta name="description" content="Dusk over Los Angeles from the living room of the Stahl House, drawn from the real map in light.">
+<style>
+  :root { --ink: rgba(236, 228, 214, 0.86); --ink-dim: rgba(236, 228, 214, 0.45); }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { font-family: "Helvetica Neue", "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+  canvas { display: block; width: 100vw; height: 100vh; outline: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  body.idle, body.idle canvas { cursor: none; }
+  .ui { position: fixed; pointer-events: none; transition: opacity 2.4s ease; }
+  #title { left: 0; right: 0; top: 41%; text-align: center; opacity: 0; letter-spacing: 0.32em; }
+  #title h1 { margin: 0; font-weight: 200; font-size: clamp(18px, 2.6vw, 34px); text-transform: uppercase; }
+  #title p { margin: 1.1em 0 0; font-weight: 300; font-size: clamp(10px, 0.95vw, 13px); letter-spacing: 0.42em; color: var(--ink-dim); text-transform: uppercase; }
+  #clock { right: max(28px, 3vw); bottom: max(26px, 3.2vh); font-weight: 200; font-size: 13px; letter-spacing: 0.28em; color: var(--ink-dim); opacity: 0; font-variant-numeric: tabular-nums; }
+  #scrub { left: 12vw; right: 12vw; bottom: max(30px, 3.6vh); height: 22px; opacity: 0; transition: opacity 0.7s ease; pointer-events: auto; cursor: pointer; }
+  #scrub .rail { position: absolute; left: 0; right: 0; top: 10px; height: 1px; background: rgba(236, 228, 214, 0.18); }
+  #scrub .fill { position: absolute; left: 0; top: 10px; height: 1px; background: rgba(236, 228, 214, 0.6); width: 0; }
+  #scrub .knob { position: absolute; top: 7px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: rgba(236, 228, 214, 0.85); }
+  #loading { left: 50%; top: 50%; width: 180px; margin-left: -90px; height: 1px; background: rgba(236, 228, 214, 0.12); opacity: 1; transition: opacity 1.2s ease; }
+  #loading div { height: 1px; width: 0; background: rgba(236, 228, 214, 0.7); transition: width 0.2s linear; }
+  #msg { left: 0; right: 0; top: 46%; text-align: center; font-weight: 300; font-size: 13px; letter-spacing: 0.2em; color: var(--ink-dim); opacity: 0; }
+  #labels { inset: 0; }
+  #labels span { position: absolute; font-size: 10px; letter-spacing: 0.08em; color: rgba(120, 255, 200, 0.85); transform: translate(-50%, -140%); white-space: nowrap; }
+  body.noui .ui:not(#labels) { display: none; }
+</style>
+<script type="importmap">
+  { "imports": { "three": "./vendor/three/three.module.js" } }
+</script>
+</head>
+<body>
+  <div id="loading" class="ui"><div></div></div>
+  <div id="title" class="ui"><h1>Case Study House Nº 22</h1><p>1635 Woods Drive, Los Angeles</p></div>
+  <div id="clock" class="ui">4:44 PM</div>
+  <div id="scrub" class="ui"><div class="rail"></div><div class="fill"></div><div class="knob"></div></div>
+  <div id="msg" class="ui"></div>
+  <div id="labels" class="ui"></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
