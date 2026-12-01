@@ -113,7 +113,7 @@ export const CONFIG = {
     hazeLength: 9000,    // m, aerial perspective of the terrain at dusk (LA haze)
     nightHazeLength: 20000,
     groundGlow: [0.008, 0.0045, 0.0022], // faint warm ground light under the street lamps at night
-    groundAlbedo: 0.075, // sky-lit terrain (dark chaparral)
+    groundAlbedo: 0.052, // sky-lit terrain (dark chaparral)
     cityHaze: 4.0,       // in-scattered city light in the low haze over the basin (× pollution color)
     horizonFeather: 1.3, // luminous haze hugging the horizon from below (× pollution color)
   },
@@ -131,9 +131,9 @@ export const CONFIG = {
   // Building bodies: dark masses, not lit architecture.
   buildings: {
     albedo: 0.05,        // reflectance of the facades/roofs to sky and city light
-    toneVariation: 0.25, // ± per-building tone, separates overlapping towers
+    toneVariation: 0.14, // ± per-building tone, separates overlapping towers
     topLight: 0.6,       // how much sky the roofs catch (the faint sky-lit top)
-    facadeLift: 0.15,    // facades a touch lighter than roofs so the volume reads
+    facadeLift: 0.08,    // facades a touch lighter than roofs so the volume reads
     glowHeight: 30,      // m: the warm city glow fades up the facade over this height
     glowGain: 1.0,
     lampFill: 0.85,      // share of the ground's street-lamp glow that the bodies also receive
