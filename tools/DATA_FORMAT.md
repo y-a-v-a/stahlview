@@ -121,3 +121,23 @@ Ocean is elevation <= 0 (the DEM includes bathymetry, so the sea is negative).
 - Terrarium tiles at z >= 11 store the sea as exactly 0 m; `near`/`mid`
   substitute z10 bathymetry (clamped to <= -1 m) there, so "ocean <= 0" holds
   with the coast at ~0..1 m.
+
+## data/buildings.bin (building bodies)
+
+Solid volumes for buildings, so the renderer can draw dark masses that occlude
+the lights behind them and give tower windows something to sit on.
+`meta.buildings = { file, count, vertices, bounds: {eMin,eMax,nMin,nMax} }`.
+
+```
+u32 count
+repeat count:
+  u16 n            // number of footprint vertices (ring, not closed, counter-clockwise seen from above)
+  u16 top          // top height above local ground, decimeters
+  u16 base         // bottom height above local ground, decimeters (0 for whole buildings; > 0 for upper building parts)
+  u16 flags        // bit0: has window lights (kind 7) generated from this volume
+  n * { u16 xq, u16 zq }   // quantized with meta.buildings.bounds (same scheme as lights)
+```
+
+Volumes are either whole buildings or Overture building parts (when a building
+has parts, its parts replace the whole outline). Window lights (kind 7) are
+generated from exactly these volumes, on facades facing the origin.
