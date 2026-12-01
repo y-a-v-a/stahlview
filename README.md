@@ -1,5 +1,9 @@
 # Case Study House Nº 22
 
+![Night view from the living room](docs/night.png)
+
+![Dusk, lights coming on](docs/dusk.png)
+
 Dusk over Los Angeles, seen from the living room of the Stahl House (Pierre Koenig,
 1959, 1635 Woods Drive). The sun sets over the Pacific, the basin fills with haze,
 and the city switches on — street by street, from the real map — until the whole
