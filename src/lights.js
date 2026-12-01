@@ -1,0 +1,255 @@
+// The city: every static light as one point sprite, all animation on the GPU.
+import * as THREE from 'three';
+import { CONFIG } from './config.js';
+import { U, CURVE, NOISE, LIGHT_COMMON, SPRITE_FRAG, lightCommonUniforms, srgbHexToLinear } from './glsl.js';
+
+// ---- palette: per kind, a weighted list of colors (chosen per light by hash) ----
+function buildPalette() {
+  const P = CONFIG.palette;
+  const L = srgbHexToLinear;
+  const list = (arr, w) => arr.map((h) => [L(h), w / arr.length]);
+  const sodium = (w) => list(P.sodium, w);
+  const table = [];
+  table[0] = [...sodium(0.46), ...list(P.ledWarm, 0.30), ...list(P.ledCool, 0.24)];
+  table[1] = [...sodium(0.55), ...list(P.ledWarm, 0.27), ...list(P.ledCool, 0.18)];
+  table[2] = [...sodium(0.80), ...list(P.ledWarm, 0.14), ...list(P.ledCool, 0.06)];
+  table[3] = [...sodium(0.84), ...list(P.ledWarm, 0.12), ...list(P.ledCool, 0.04)];
+  table[4] = table[3];
+  table[5] = [...sodium(0.9), ...list(P.ledWarm, 0.1)];
+  table[6] = [...list(P.ledCool, 0.52), ...list(P.mercury, 0.2), ...list(P.ledWarm, 0.18), ...list(P.sodium, 0.05), ...list(P.accents, 0.05)];
+  table[7] = list(P.office, 1);
+  table[8] = [[L(P.beacon), 1]];
+  table[9] = [[L(P.signal.green), 1]]; // animated in the shader
+  table[10] = [...list(P.home, 0.9), ...list(P.ledWarm, 0.06), [L(P.tv), 0.04]];
+  table[11] = [...list(P.ledCool, 0.55), ...list(P.mercury, 0.25), ...sodium(0.17), ...list(P.accents, 0.03)];
+  table[12] = [[L(P.runway), 1]];
+  table[13] = [[L(P.taxiway), 1]];
+  table[14] = [[L(P.apron), 1]];
+  table[15] = [...list([P.port], 0.85), ...list(P.ledCool, 0.15)];
+  table[16] = [[L(P.sports), 1]];
+  return table.map((entries) => {
+    let acc = 0; const tot = entries.reduce((s, e) => s + e[1], 0);
+    return entries.map(([c, w]) => [c, (acc += w / tot)]);
+  });
+}
+
+function hashU32(i) {
+  let h = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b);
+  h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+  return h >>> 0;
+}
+
+// The sodium "amber-ness" of a color decides whether it gets the HPS warm-up.
+const isSodium = (c) => c[0] > 0.6 && c[2] < c[0] * 0.25;
+
+export function createLights(L, terrain) {
+  const n = L.n;
+  const pos = new Float32Array(n * 3);
+  const meta = new Uint8Array(n * 4);
+  const color = new Uint8Array(n * 4);
+  const pal = buildPalette();
+  const lift0 = CONFIG.lights.lift, liftK = CONFIG.lights.liftPerKm / 1000;
+  for (let i = 0; i < n; i++) {
+    const e = L.e[i], no = L.no[i];
+    const d = Math.hypot(e, no);
+    const y = terrain.height(e, no) + L.h[i] + lift0 + liftK * d;
+    pos[i * 3] = e; pos[i * 3 + 1] = y; pos[i * 3 + 2] = -no;
+    const h = hashU32(i);
+    const k = Math.min(L.kind[i], 16);
+    meta[i * 4] = k; meta[i * 4 + 1] = L.weight[i];
+    meta[i * 4 + 2] = h & 255; meta[i * 4 + 3] = (h >>> 8) & 255;
+    const r = ((h >>> 16) & 0xffff) / 65536;
+    const entries = pal[k] || pal[0];
+    let c = entries[entries.length - 1][0];
+    for (const [cc, cum] of entries) if (r < cum) { c = cc; break; }
+    // store sqrt-encoded so dim channels keep precision
+    color[i * 4] = Math.round(Math.sqrt(c[0]) * 255);
+    color[i * 4 + 1] = Math.round(Math.sqrt(c[1]) * 255);
+    color[i * 4 + 2] = Math.round(Math.sqrt(c[2]) * 255);
+    color[i * 4 + 3] = (isSodium(c) ? 128 : 0) | (hashU32(i + 7919) & 127);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aMeta', new THREE.BufferAttribute(meta, 4));
+  geo.setAttribute('aColor', new THREE.BufferAttribute(color, 4));
+  const kinds = CONFIG.kinds;
+  const P = CONFIG.palette;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      ...U, ...lightCommonUniforms(),
+      uKindGain: { value: kinds.map((k) => k[0]) },
+      uKindSize: { value: kinds.map((k) => k[1]) },
+      uQualityGain: { value: 1 },
+      uCull: { value: CONFIG.lights.cullRadius },
+      uIrreg: { value: CONFIG.lights.irregularity },
+      uWarmup: { value: new THREE.Vector3(...srgbHexToLinear(P.sodiumWarmup)) },
+      uSigG: { value: new THREE.Vector3(...srgbHexToLinear(P.signal.green)) },
+      uSigA: { value: new THREE.Vector3(...srgbHexToLinear(P.signal.amber)) },
+      uSigR: { value: new THREE.Vector3(...srgbHexToLinear(P.signal.red)) },
+    },
+    vertexShader: /* glsl */ `
+      ${CURVE}
+      ${NOISE}
+      ${LIGHT_COMMON}
+      uniform float uSunEl;
+      uniform float uKindGain[17], uKindSize[17];
+      uniform float uQualityGain, uCull, uIrreg;
+      uniform vec3 uWarmup, uSigG, uSigA, uSigR;
+      attribute vec4 aMeta;   // kind, weight, rand, rand (0..255)
+      attribute vec4 aColor;  // sqrt-encoded rgb, bit7 sodium | 7 bit rand
+      varying vec3 vColor;
+      varying float vSigma, vSize;
+      varying vec4 vShape;
+
+      float rampDown(float thr, float width) { return 1.0 - smoothstep(thr - width, thr, uSunEl); }
+
+      void main() {
+        int kind = int(aMeta.x + 0.5);
+        float r1 = aMeta.z / 255.0, r2 = aMeta.w / 255.0;
+        float sodium = step(127.5, aColor.w);
+        float r3 = mod(aColor.w, 128.0) / 127.0;
+        vec3 col = aColor.rgb * aColor.rgb;
+
+        vec3 wp = earthCurve(position);
+        vec3 rel = wp - uCamPos;
+        float d = length(rel);
+
+        // ---- switch-on choreography (thresholds in sun elevation, deg) ----
+        float on = 1.0;
+        float patchN = vnoise2(position.xz / 2600.0 + 17.0) * 0.7 + vnoise2(position.xz / 700.0) * 0.3;
+        if (kind <= 5 || kind == 11) {           // photocells: whole neighborhoods in waves
+          float thr = mix(-0.8, -5.2, clamp(0.78 * patchN + 0.22 * r2, 0.0, 1.0)) + (kind == 11 ? 0.6 : 0.0);
+          on = rampDown(thr, 0.38);
+        } else if (kind == 6) {                  // shops & neon first
+          on = rampDown(mix(2.4, -2.5, r2), 0.15);
+        } else if (kind == 7 || kind == 10) {    // people coming home
+          on = rampDown(0.6 - 12.5 * pow(r2, 0.85), 0.12);
+          // at night a few lights go off and on again, every few minutes
+          float period = 50.0 + 220.0 * r1;
+          float slot = floor(uTime / period + r3 * 13.0);
+          on *= step(0.05, hash11(slot * 1.37 + r2 * 311.0));
+        } else if (kind == 8) {
+          on = rampDown(-2.6 - 0.8 * r2, 0.1);
+        } else if (kind == 15) {
+          on = rampDown(mix(0.0, -3.0, r2), 0.3);
+        } else if (kind == 16) {                 // the game ends somewhere during the evening
+          float field = hash21(floor(position.xz / 450.0));
+          on = rampDown(mix(-1.5, -3.5, field), 0.2) * smoothstep(mix(-11.0, -17.5, fract(field * 7.7)) - 0.3, mix(-11.0, -17.5, fract(field * 7.7)), uSunEl);
+          if (field < 0.3) on = 0.0;             // not every field is in use tonight
+        }
+        // A just-struck HPS lamp glows dim and pinkish before reaching full amber.
+        if (sodium > 0.5) col = mix(uWarmup * 0.25, col, smoothstep(0.0, 1.0, on));
+        float I = uKindGain[kind] * on * on;
+
+        // ---- animated kinds ----
+        float t = uTime;
+        if (kind == 8) {                         // aviation beacon, ~1.2 s, incandescent fade
+          float x = fract(t / 1.25 + r1);
+          I *= smoothstep(0.0, 0.08, x) * (1.0 - smoothstep(0.32, 0.5, x)) * 0.95 + 0.05;
+        } else if (kind == 9) {                  // signals: green → amber → red
+          vec2 cell = floor(position.xz / 70.0);
+          float period = 62.0 + 26.0 * hash21(cell);
+          float ph = fract(t / period + hash21(cell + 7.1) + step(0.5, r2) * 0.5);
+          col = ph < 0.44 ? uSigG : (ph < 0.5 ? uSigA : uSigR);
+        }
+
+        // ---- size, energy, atmosphere ----
+        float sizeJit = 1.0 + uIrreg * (2.0 * r1 - 1.0);
+        float energy;
+        float sigma = spriteSigma(uKindSize[kind] * sizeJit, d, energy);
+        float turb;
+        vec3 tw = twinkle(wp, d, r1, r2, r3, turb);
+        vec3 ext = extinction(d);
+        float w = aMeta.y / 16.0;
+        vColor = col * I * energy * tw * ext * w * uLightsVis * uQualityGain;
+
+        vec4 mv = viewMatrix * vec4(wp, 1.0);
+        gl_Position = projectionMatrix * mv;
+        // heat-haze: sub-pixel drift near the horizon, coherent across neighborhoods
+        float sh = uShimmer * uDpr * smoothstep(2500.0, 25000.0, d);
+        vec2 q = wp.xz / 260.0;
+        vec2 off = vec2(vnoise3(vec3(q, t * 1.7)), vnoise3(vec3(q + 31.0, t * 1.3))) - 0.5;
+        gl_Position.xy += off * sh * 2.0 / uRes * gl_Position.w;
+
+        // painterly dabs: the nearest lights get rotated, slightly lumpy, elliptical blobs
+        float big = smoothstep(1.5 * uDpr, 5.0 * uDpr, sigma);
+        float ang = r3 * 6.2831853;
+        vShape = vec4(cos(ang), sin(ang), 1.0 + 0.55 * big * r2, 0.22 * big);
+        vSigma = sigma;
+        vSize = min(sigma * 6.0, 96.0);
+        gl_PointSize = vSize;
+        float lum = dot(vColor, vec3(0.3, 0.5, 0.2));
+        if (length(rel.xz) < uCull || lum < 1e-4 || mv.z > -1.0) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0;
+        }
+      }`,
+    fragmentShader: SPRITE_FRAG,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation,
+    depthTest: true, depthWrite: false, transparent: true,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  points.renderOrder = 10;
+  points.setQuality = (q) => {
+    const count = Math.max(1, Math.floor(n * q));
+    geo.setDrawRange(0, count);
+    mat.uniforms.uQualityGain.value = n / count;
+  };
+  return points;
+}
+
+// Light density (for the warm ground wash) and its azimuthal profile (for the
+// light-pollution dome), both derived from the data itself.
+export function lightDensity(L, meta) {
+  const b = meta.lights.bounds;
+  const W = 384, H = Math.max(8, Math.round(W * (b.nMax - b.nMin) / (b.eMax - b.eMin)));
+  const g = new Float32Array(W * H);
+  const az = new Float32Array(36);
+  const kg = CONFIG.kinds.map((k) => k[0]);
+  for (let i = 0; i < L.n; i++) {
+    const w = (L.weight[i] / 16) * (kg[L.kind[i]] || 1);
+    const x = Math.floor(((L.e[i] - b.eMin) / (b.eMax - b.eMin)) * W);
+    const y = Math.floor(((L.no[i] - b.nMin) / (b.nMax - b.nMin)) * H);
+    if (x >= 0 && x < W && y >= 0 && y < H) g[y * W + x] += w;
+    const d = Math.hypot(L.e[i], L.no[i]);
+    if (d > 800) {
+      const bear = (Math.atan2(L.e[i], L.no[i]) / (Math.PI * 2) + 1) % 1;
+      az[Math.floor(bear * 36) % 36] += w * Math.exp(-d / 30000) / (1 + d / 6000);
+    }
+  }
+  // blur (separable box ×2)
+  const tmp = new Float32Array(W * H);
+  const R = 2;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let s = 0, c = 0;
+      for (let k = -R; k <= R; k++) { const xx = x + k; if (xx >= 0 && xx < W) { s += g[y * W + xx]; c++; } }
+      tmp[y * W + x] = s / c;
+    }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let s = 0, c = 0;
+      for (let k = -R; k <= R; k++) { const yy = y + k; if (yy >= 0 && yy < H) { s += tmp[yy * W + x]; c++; } }
+      g[y * W + x] = s / c;
+    }
+  }
+  // normalize by a high percentile so the city reads 0..1
+  const sorted = Float32Array.from(g).sort();
+  const p = sorted[Math.floor(sorted.length * 0.985)] || 1;
+  const tex = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    // texture row 0 = south (nMin) so that uv.y = (n − nMin)/span
+    tex[y * W + x] = Math.round(Math.min(1, Math.sqrt(g[y * W + x] / p)) * 255);
+  }
+  const texture = new THREE.DataTexture(tex, W, H, THREE.RedFormat, THREE.UnsignedByteType);
+  texture.magFilter = THREE.LinearFilter; texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  // circular smoothing of the azimuth profile, normalized with a floor
+  const sm = new Array(36).fill(0);
+  for (let i = 0; i < 36; i++) for (let k = -3; k <= 3; k++) sm[i] += az[(i + k + 36) % 36] * Math.exp(-(k * k) / 6);
+  const mx = Math.max(...sm) || 1;
+  const pollAz = sm.map((v) => 0.18 + 0.82 * Math.pow(v / mx, 0.8));
+  return {
+    texture, pollAz,
+    bounds: new THREE.Vector4(b.eMin, b.nMin, 1 / (b.eMax - b.eMin), 1 / (b.nMax - b.nMin)),
+  };
+}

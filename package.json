@@ -1,0 +1,12 @@
+{
+  "name": "stahlview",
+  "version": "1.0.0",
+  "description": "Dusk over Los Angeles from the Stahl House (Case Study House #22), drawn with real map data in three.js.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "mock": "node tools-mock/make-mock.mjs"
+  },
+  "license": "UNLICENSED"
+}
