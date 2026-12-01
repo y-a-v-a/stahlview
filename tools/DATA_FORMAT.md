@@ -103,3 +103,21 @@ Ocean is elevation <= 0 (the DEM includes bathymetry, so the sea is negative).
 - `near`: ~5 km square around the house at ~15 m / px (foreground hillside)
 - `mid`: the full lights bounding box at ~60 m / px
 - `far`: lat 33.2..34.2, lon -119.0..-117.5 at ~250 m / px (distant silhouettes: Palos Verdes, Catalina, Santa Ana Mountains)
+
+## Additions made by the pipeline (all additive; nothing above changed)
+
+- `house.pool`: optional polygon `[[e, n], ...]` of the swimming pool (Overture
+  base/water `swimming_pool` touching the footprint), plus `house.poolSource`.
+- `terrain.{near,mid,far}` also carry `zoom` (terrarium zoom sampled) and
+  `metersPerPixel`.
+- `paths` also carries `spacing` (m) and `statsByClass` (`"class/oneway"` ->
+  paths / points / km). `paths.bounds` is computed from the path points and is
+  not identical to `lights.bounds`; always dequantize each file with its own
+  bounds.
+- `lights.bounds.nMax` is the north cutoff (+300 m): nothing behind the viewer
+  is emitted. The same cutoff clips `paths`.
+- `landmarks[]`: `height` (structure height, m) is present only where known;
+  every entry also has `elevation` (DEM ground elevation, m) and `lat`/`lon`.
+- Terrarium tiles at z >= 11 store the sea as exactly 0 m; `near`/`mid`
+  substitute z10 bathymetry (clamped to <= -1 m) there, so "ocean <= 0" holds
+  with the coast at ~0..1 m.

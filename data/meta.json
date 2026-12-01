@@ -1,0 +1,397 @@
+{
+ "origin": {
+  "lat": 34.100464,
+  "lon": -118.3701876,
+  "groundElevation": 237.1
+ },
+ "house": {
+  "footprint": [
+   [
+    -15.15,
+    8.79
+   ],
+   [
+    -15.01,
+    0.29
+   ],
+   [
+    -0.17,
+    0.53
+   ],
+   [
+    0.08,
+    -14.61
+   ],
+   [
+    9.23,
+    -14.45
+   ],
+   [
+    8.85,
+    9.17
+   ],
+   [
+    -15.15,
+    8.79
+   ]
+  ],
+  "source": "overture building 7c60f867-0bcb-4bd6-a3b5-e9996e7cb2e1 (contains Overture place 'Stahl House' 89120e88-5c3d-4c15-8824-bdc78c84b41f)",
+  "pool": [
+   [
+    -9.99,
+    0.47
+   ],
+   [
+    -9.74,
+    -5.69
+   ],
+   [
+    -2.19,
+    -5.77
+   ],
+   [
+    -2.19,
+    -3.39
+   ],
+   [
+    0.02,
+    -3.31
+   ],
+   [
+    -0.06,
+    0.47
+   ],
+   [
+    -9.99,
+    0.47
+   ]
+  ],
+  "poolSource": "overture water 9e1dc4ed-2629-374f-b2a5-caf100448967"
+ },
+ "source": {
+  "overtureRelease": "2026-11-18.0",
+  "dem": "AWS Terrain Tiles (terrarium)",
+  "generated": "2026-12-01"
+ },
+ "lights": {
+  "file": "lights.bin",
+  "count": 713855,
+  "stride": 8,
+  "bounds": {
+   "eMin": -17477.115,
+   "eMax": 35926.808,
+   "nMin": -44529.627,
+   "nMax": 300.0
+  },
+  "kinds": {
+   "0": "street_residential",
+   "1": "street_tertiary",
+   "2": "street_secondary",
+   "3": "street_primary",
+   "4": "street_trunk",
+   "5": "freeway_fixture",
+   "6": "commercial",
+   "7": "window_tower",
+   "8": "beacon",
+   "9": "signal",
+   "10": "home",
+   "11": "service",
+   "12": "runway",
+   "13": "taxiway",
+   "14": "apron",
+   "15": "port",
+   "16": "sports"
+  },
+  "countsByKind": {
+   "0": 73271,
+   "1": 18991,
+   "2": 82512,
+   "3": 101164,
+   "4": 1901,
+   "5": 3405,
+   "6": 97993,
+   "7": 173068,
+   "8": 166,
+   "9": 6516,
+   "10": 94139,
+   "11": 41988,
+   "12": 1078,
+   "13": 5896,
+   "14": 1393,
+   "15": 10300,
+   "16": 74
+  }
+ },
+ "paths": {
+  "file": "paths.bin",
+  "count": 1973,
+  "points": 164815,
+  "bounds": {
+   "eMin": -17260.273,
+   "eMax": 35927.771,
+   "nMin": -44530.438,
+   "nMax": 300.938
+  },
+  "spacing": 30.0,
+  "statsByClass": {
+   "0/1": {
+    "paths": 64,
+    "points": 31194,
+    "km": 934
+   },
+   "1/0": {
+    "paths": 4,
+    "points": 259,
+    "km": 8
+   },
+   "1/1": {
+    "paths": 20,
+    "points": 917,
+    "km": 27
+   },
+   "2/0": {
+    "paths": 316,
+    "points": 20437,
+    "km": 604
+   },
+   "2/1": {
+    "paths": 521,
+    "points": 45593,
+    "km": 1352
+   },
+   "3/0": {
+    "paths": 516,
+    "points": 37489,
+    "km": 1109
+   },
+   "3/1": {
+    "paths": 532,
+    "points": 28926,
+    "km": 852
+   }
+  }
+ },
+ "terrain": {
+  "near": {
+   "file": "terrain_near.bin",
+   "width": 336,
+   "height": 336,
+   "eMin": -2520.0,
+   "eMax": 2520.0,
+   "nMin": -2520.0,
+   "nMax": 2520.0,
+   "zoom": 13,
+   "metersPerPixel": 15.0
+  },
+  "mid": {
+   "file": "terrain_mid.bin",
+   "width": 890,
+   "height": 769,
+   "eMin": -17477.12,
+   "eMax": 35926.81,
+   "nMin": -44529.63,
+   "nMax": 1616.33,
+   "zoom": 11,
+   "metersPerPixel": 60.0
+  },
+  "far": {
+   "file": "terrain_far.bin",
+   "width": 552,
+   "height": 445,
+   "eMin": -57990.44,
+   "eMax": 80123.16,
+   "nMin": -100127.17,
+   "nMax": 11067.91,
+   "zoom": 9,
+   "metersPerPixel": 250.21
+  },
+  "encoding": "u16: elevation_m = v / 20 - 200"
+ },
+ "landmarks": [
+  {
+   "name": "Wilshire Grand Center",
+   "e": 10106.5,
+   "n": -5593.8,
+   "height": 335,
+   "elevation": 92.3,
+   "lat": 34.050158,
+   "lon": -118.260425
+  },
+  {
+   "name": "U.S. Bank Tower",
+   "e": 10659.2,
+   "n": -5492.9,
+   "height": 310,
+   "elevation": 100.3,
+   "lat": 34.051066,
+   "lon": -118.254422
+  },
+  {
+   "name": "Aon Center",
+   "e": 10422.8,
+   "n": -5696.7,
+   "height": 262,
+   "elevation": 84.7,
+   "lat": 34.049232,
+   "lon": -118.25699
+  },
+  {
+   "name": "Two California Plaza",
+   "e": 10914.3,
+   "n": -5450.5,
+   "height": 228,
+   "elevation": 108.7,
+   "lat": 34.051447,
+   "lon": -118.251652
+  },
+  {
+   "name": "Los Angeles City Hall",
+   "e": 11738.5,
+   "n": -5199.9,
+   "height": 138,
+   "elevation": 93.0,
+   "lat": 34.0537,
+   "lon": -118.2427
+  },
+  {
+   "name": "Century Plaza Towers",
+   "e": -4022.2,
+   "n": -4560.6,
+   "height": 174,
+   "elevation": 90.0,
+   "lat": 34.05945,
+   "lon": -118.413871
+  },
+  {
+   "name": "Capitol Records Building",
+   "e": 4004.2,
+   "n": 304.2,
+   "height": 46,
+   "elevation": 120.2,
+   "lat": 34.1032,
+   "lon": -118.3267
+  },
+  {
+   "name": "Griffith Observatory",
+   "e": 6425.7,
+   "n": 1994.4,
+   "elevation": 346.6,
+   "lat": 34.1184,
+   "lon": -118.3004
+  },
+  {
+   "name": "Hollywood Sign",
+   "e": 4482.9,
+   "n": 3740.2,
+   "elevation": 483.2,
+   "lat": 34.1341,
+   "lon": -118.3215
+  },
+  {
+   "name": "Dodger Stadium",
+   "e": 11987.1,
+   "n": -2953.8,
+   "elevation": 156.9,
+   "lat": 34.0739,
+   "lon": -118.24
+  },
+  {
+   "name": "Los Angeles Memorial Coliseum",
+   "e": 7576.7,
+   "n": -9603.3,
+   "elevation": 49.0,
+   "lat": 34.0141,
+   "lon": -118.2879
+  },
+  {
+   "name": "SoFi Stadium",
+   "e": 2853.2,
+   "n": -16341.7,
+   "elevation": 37.6,
+   "lat": 33.9535,
+   "lon": -118.3392
+  },
+  {
+   "name": "Santa Monica Pier Pacific Wheel",
+   "e": -11832.9,
+   "n": -10248.2,
+   "height": 26,
+   "elevation": 0.0,
+   "lat": 34.0083,
+   "lon": -118.4987
+  },
+  {
+   "name": "LAX runway 06L threshold",
+   "e": -5615.9,
+   "n": -16828.7,
+   "elevation": 29.2,
+   "lat": 33.94912,
+   "lon": -118.43118
+  },
+  {
+   "name": "LAX runway 24R threshold",
+   "e": -2926.4,
+   "n": -16496.2,
+   "elevation": 35.3,
+   "lat": 33.95211,
+   "lon": -118.40197
+  },
+  {
+   "name": "LAX runway 07R threshold",
+   "e": -4496.3,
+   "n": -18547.8,
+   "elevation": 36.1,
+   "lat": 33.93366,
+   "lon": -118.41902
+  },
+  {
+   "name": "LAX runway 25L threshold",
+   "e": -1153.9,
+   "n": -18135.3,
+   "elevation": 29.1,
+   "lat": 33.93737,
+   "lon": -118.38272
+  },
+  {
+   "name": "Port of Los Angeles (container terminals)",
+   "e": 10053.5,
+   "n": -40015.1,
+   "elevation": 9.0,
+   "lat": 33.7406,
+   "lon": -118.261
+  },
+  {
+   "name": "Vincent Thomas Bridge",
+   "e": 9077.5,
+   "n": -39003.2,
+   "height": 111,
+   "elevation": -0.2,
+   "lat": 33.7497,
+   "lon": -118.2716
+  },
+  {
+   "name": "Queen Mary, Long Beach",
+   "e": 16618.5,
+   "n": -38647.4,
+   "elevation": 29.1,
+   "lat": 33.7529,
+   "lon": -118.1897
+  },
+  {
+   "name": "San Pedro Hill (Palos Verdes high point)",
+   "e": 3258.3,
+   "n": -39359.1,
+   "elevation": 440.2,
+   "lat": 33.7465,
+   "lon": -118.3348
+  },
+  {
+   "name": "Mt. Orizaba (Catalina Island)",
+   "e": -4586.5,
+   "n": -80668.0,
+   "elevation": 640.8,
+   "lat": 33.375,
+   "lon": -118.42
+  }
+ ]
+}
