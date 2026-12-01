@@ -1,0 +1,105 @@
+# Data format
+
+All files live in `data/` and are produced by the pipeline in `tools/`. The
+renderer only ever reads these files; it never talks to a map service.
+
+Everything is little-endian. All positions are in a local tangent frame
+centered on the Stahl House (origin), in meters:
+
+```
+e = (lon - lon0) * cos(lat0) * R * PI / 180     // east
+n = (lat - lat0) * R * PI / 180                 // north
+R = 6371008.8
+```
+
+The renderer maps this to three.js as `x = e, y = up, z = -n`.
+
+## data/meta.json
+
+```jsonc
+{
+  "origin": { "lat": 34.1004, "lon": -118.3702, "groundElevation": 240.0 }, // verified house location, DEM elevation (m)
+  "house": {
+    "footprint": [[e, n], ...],      // real building footprint polygon, local meters (from Overture buildings)
+    "source": "overture id ..."
+  },
+  "source": { "overtureRelease": "2026-xx-xx.x", "dem": "AWS Terrain Tiles (terrarium)", "generated": "ISO date" },
+  "lights": {
+    "file": "lights.bin", "count": 0, "stride": 8,
+    "bounds": { "eMin": 0, "eMax": 0, "nMin": 0, "nMax": 0 },   // quantization bounds, meters
+    "kinds": { "0": "street_residential", "...": "..." },
+    "countsByKind": { "0": 0 }
+  },
+  "paths": { "file": "paths.bin", "count": 0, "points": 0, "bounds": { /* same shape as lights.bounds */ } },
+  "terrain": {
+    "near": { "file": "terrain_near.bin", "width": 0, "height": 0, "eMin": 0, "eMax": 0, "nMin": 0, "nMax": 0 },
+    "mid":  { /* same */ },
+    "far":  { /* same */ },
+    "encoding": "u16: elevation_m = v / 20 - 200"
+  },
+  "landmarks": [ { "name": "US Bank Tower", "e": 0, "n": 0, "height": 310 } ]   // best effort, for debugging/labels
+}
+```
+
+## data/lights.bin
+
+`count` records of 8 bytes, globally shuffled with a seeded RNG so that **any
+prefix is a uniform random subsample** (the renderer uses this for LOD).
+
+| offset | type | field | meaning |
+|---|---|---|---|
+| 0 | u16 | xq | `e = eMin + xq / 65535 * (eMax - eMin)` |
+| 2 | u16 | zq | `n = nMin + zq / 65535 * (nMax - nMin)` |
+| 4 | u16 | h  | height above local ground, decimeters (street lights ~80-120, windows = floor height) |
+| 6 | u8  | kind | see below |
+| 7 | u8  | weight | brightness compensation for distance decimation, `w = weight / 16` (16 = 1.0) |
+
+Kinds:
+
+| kind | name | source |
+|---|---|---|
+| 0 | street_residential | lights sampled along residential / unclassified / living_street |
+| 1 | street_tertiary | sampled along tertiary |
+| 2 | street_secondary | sampled along secondary |
+| 3 | street_primary | sampled along primary |
+| 4 | street_trunk | sampled along non-freeway trunk |
+| 5 | freeway_fixture | sparse fixtures along motorway_link / interchanges (freeways themselves are lit by traffic, see paths) |
+| 6 | commercial | Overture places (shops, restaurants, gas stations ...) |
+| 7 | window_tower | lit windows on facades of tall buildings (height >= 20 m), only facades facing the origin |
+| 8 | beacon | red aviation beacon on roofs of buildings >= 100 m |
+| 9 | signal | traffic signal at intersections of major roads (secondary and up) |
+| 10 | home | porch / window light at a (decimated) building centroid |
+| 11 | service | lights along service roads, parking aisles, alleys |
+| 12 | runway | airport runway edge lights |
+| 13 | taxiway | airport taxiway lights (blue in reality) |
+| 14 | apron | airport apron / terminal floodlights |
+| 15 | port | port / heavy industrial yard floodlights (Port of LA / Long Beach, refineries) |
+| 16 | sports | stadium / sports field floodlights |
+
+Kinds 12-16 are best effort; absent kinds simply have a count of 0.
+
+## data/paths.bin
+
+Traffic paths: stitched centerlines that moving car lights travel along.
+
+```
+u32 pathCount
+repeat pathCount:
+  u8  class      // 0 motorway, 1 trunk, 2 primary, 3 secondary
+  u8  flags      // bit0: oneway (travel direction = point order). If 0, traffic flows both ways.
+  u16 n          // number of points (>= 2)
+  n * { u16 xq, u16 zq }   // quantized with paths.bounds, resampled at ~30 m spacing
+```
+
+## data/terrain_*.bin
+
+Row-major `width * height` u16 heightmaps, `elevation_m = v / 20 - 200`.
+Row 0 is the **north** edge (n = nMax), column 0 is the **west** edge (e = eMin).
+Sample centers: pixel (i, j) is at `e = eMin + (i + 0.5) / width * (eMax - eMin)`,
+`n = nMax - (j + 0.5) / height * (nMax - nMin)`.
+
+Ocean is elevation <= 0 (the DEM includes bathymetry, so the sea is negative).
+
+- `near`: ~5 km square around the house at ~15 m / px (foreground hillside)
+- `mid`: the full lights bounding box at ~60 m / px
+- `far`: lat 33.2..34.2, lon -119.0..-117.5 at ~250 m / px (distant silhouettes: Palos Verdes, Catalina, Santa Ana Mountains)
