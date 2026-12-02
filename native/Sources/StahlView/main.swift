@@ -12,4 +12,5 @@ if let path = arguments.snapshot {
 if let frames = arguments.benchmark {
     exit(Headless.benchmark(arguments, frames: max(1, frames)))
 }
-print("The window comes next.")
+if !arguments.unknown.isEmpty { FileHandle.standardError.write("unknown arguments: \(arguments.unknown.joined(separator: " "))\n".data(using: .utf8)!) }
+runApp(arguments)

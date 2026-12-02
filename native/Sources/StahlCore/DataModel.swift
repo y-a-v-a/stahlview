@@ -98,7 +98,7 @@ public final class HeightGrid {
             let r = ByteReader(raw)
             for j in 0..<h {
                 for i in 0..<w {
-                    z[j * w + i] = Float(r.u16((j * step * info.width + i * step) * 2)) / 20 - 200
+                    z[j * w + i] = Float(Double(r.u16((j * step * info.width + i * step) * 2)) / 20 - 200) // in double, then rounded, as the web version does
                 }
             }
         }

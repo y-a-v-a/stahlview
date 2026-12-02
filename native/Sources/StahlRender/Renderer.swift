@@ -48,7 +48,7 @@ public final class Renderer {
     static let depthFormat = MTLPixelFormat.depth32Float
     static let bloomLevels = 7
 
-    private let library: MTLLibrary
+    private let library: MTLLibrary, preciseLibrary: MTLLibrary
     private var pTerrain, pBuilding, pHouse, pPool, pSky, pStars, pLights, pCars, pAircraft, pGlass: MTLRenderPipelineState!
     private var pDown, pUp, pComposite: MTLRenderPipelineState!
     private let dsSolid, dsRead, dsNone: MTLDepthStencilState
@@ -70,7 +70,8 @@ public final class Renderer {
     public init(device: MTLDevice, scene: SceneResources, outputFormat: MTLPixelFormat = .bgra8Unorm, sampleCount: Int = 4) throws {
         self.device = device; self.scene = scene; self.outputFormat = outputFormat
         self.sampleCount = device.supportsTextureSampleCount(sampleCount) ? sampleCount : 1
-        library = try Renderer.makeLibrary(device: device)
+        library = try Renderer.makeLibrary(device: device, precise: false)
+        preciseLibrary = try Renderer.makeLibrary(device: device, precise: true)
 
         func depthState(_ compare: MTLCompareFunction, write: Bool) -> MTLDepthStencilState {
             let d = MTLDepthStencilDescriptor()
@@ -96,13 +97,22 @@ public final class Renderer {
         try buildPipelines()
     }
 
-    static func makeLibrary(device: MTLDevice) throws -> MTLLibrary {
+    /// The shaders are compiled twice. Almost everything uses the fast-math build (the light
+    /// vertex shader runs 870 000 times a frame and is a good third quicker for it). The
+    /// functions in `preciseFunctions` come from an IEEE-strict build: the traffic's phase
+    /// arithmetic must not be reordered (cars would step at clock-block boundaries), and the
+    /// bloom's NaN guards must not be optimized away.
+    static let preciseFunctions: Set<String> = ["car_vert", "down_frag", "up_frag", "composite_frag"]
+
+    static func makeLibrary(device: MTLDevice, precise: Bool) throws -> MTLLibrary {
         let opts = MTLCompileOptions()
-        // The traffic's phase arithmetic and the NaN guards of the bloom rely on IEEE
-        // behaviour; fast-math is allowed to reorder the one and delete the other.
-        if #available(macOS 15.0, *) { opts.mathMode = .safe } else { opts.fastMathEnabled = false }
+        if #available(macOS 15.0, *) { opts.mathMode = precise ? .safe : .fast } else { opts.fastMathEnabled = !precise }
         do { return try device.makeLibrary(source: ShaderSource.all, options: opts) }
         catch { throw RenderError.shader("\(error)") }
+    }
+
+    private func function(_ name: String) -> MTLFunction? {
+        (Renderer.preciseFunctions.contains(name) ? preciseLibrary : library).makeFunction(name: name)
     }
 
     private enum Blend { case opaque, additive, premultiplied }
@@ -110,7 +120,7 @@ public final class Renderer {
     private func scenePipeline(_ vertex: String, _ fragment: String, _ blend: Blend, label: String) throws -> MTLRenderPipelineState {
         let d = MTLRenderPipelineDescriptor()
         d.label = label
-        guard let v = library.makeFunction(name: vertex), let f = library.makeFunction(name: fragment) else { throw RenderError.shader("missing \(vertex)/\(fragment)") }
+        guard let v = function(vertex), let f = function(fragment) else { throw RenderError.shader("missing \(vertex)/\(fragment)") }
         d.vertexFunction = v; d.fragmentFunction = f
         d.rasterSampleCount = sampleCount
         d.depthAttachmentPixelFormat = Renderer.depthFormat
@@ -134,7 +144,7 @@ public final class Renderer {
     private func postPipeline(_ fragment: String, format: MTLPixelFormat, label: String) throws -> MTLRenderPipelineState {
         let d = MTLRenderPipelineDescriptor()
         d.label = label
-        guard let v = library.makeFunction(name: "post_vert"), let f = library.makeFunction(name: fragment) else { throw RenderError.shader("missing \(fragment)") }
+        guard let v = function("post_vert"), let f = function(fragment) else { throw RenderError.shader("missing \(fragment)") }
         d.vertexFunction = v; d.fragmentFunction = f
         d.colorAttachments[0].pixelFormat = format
         do { return try device.makeRenderPipelineState(descriptor: d) }

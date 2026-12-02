@@ -249,7 +249,9 @@ public struct FrameGovernor {
             return
         }
 
-        let strike = late > FrameGovernor.missed || heavy
+        // a GPU near its budget is a warning only when frames are in fact being missed: the
+        // presentation times are measured, and a full GPU that keeps every refresh is fine
+        let strike = late > FrameGovernor.missed || (heavy && late > FrameGovernor.clean)
         strikes = strike ? strikes + 1 : 0
         if (late > FrameGovernor.missedNow || overrun || strikes >= 2) && index < last {
             // straight back down after a climb: wait twice as long before the next one

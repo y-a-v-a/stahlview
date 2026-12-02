@@ -59,7 +59,7 @@ enum Headless {
                         if i >= 10 { lock.lock(); gpu.append(b.gpuEndTime - b.gpuStartTime); lock.unlock() }
                     }
                     cb.commit()
-                    if i % 3 == 2 || i == frames + 9 { cb.waitUntilCompleted() }
+                    cb.waitUntilCompleted()
                 }
             }
             let wall = Date().timeIntervalSince(start)

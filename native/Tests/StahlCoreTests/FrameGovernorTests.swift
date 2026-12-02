@@ -92,10 +92,11 @@ final class FrameGovernorTests: XCTestCase {
             s.run(for: 300) { _ in load * self.P }
             XCTAssertLessThanOrEqual(s.changes.count, 2, "load \(load): \(s.changes)")
             XCTAssertTrue(s.changes(after: 10).isEmpty, "load \(load) still changing: \(s.changes)")
-            // whatever it rests on holds: no late frames, GPU within the down threshold
+            // whatever it rests on holds: no late frames, GPU within its budget (a GPU that is
+            // nearly full but misses no refresh is left alone)
             XCTAssertEqual(s.gov.lastWindow!.lateShare, 0, "load \(load)")
             if s.gov.index < s.gov.ladder.count - 1 {
-                XCTAssertLessThanOrEqual(s.gov.lastWindow!.gpu85!, FrameGovernor.downLoad * s.gov.lastWindow!.budget)
+                XCTAssertLessThanOrEqual(s.gov.lastWindow!.gpu85!, FrameGovernor.overrun * s.gov.lastWindow!.budget)
             }
         }
     }

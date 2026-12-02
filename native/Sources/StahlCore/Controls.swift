@@ -116,7 +116,11 @@ public struct LookControls {
 
 /// Sway: slow, incommensurate drift of a few centimetres (breathing, weight shifts).
 /// x, y, z in meters (scaled by `amount`); h, p in degrees.
-public struct Sway: Equatable { public var x, y, z, h, p: Double }
+public struct Sway: Equatable {
+    public var x, y, z, h, p: Double
+    public init(x: Double, y: Double, z: Double, h: Double, p: Double) { self.x = x; self.y = y; self.z = z; self.h = h; self.p = p }
+    public static let none = Sway(x: 0, y: 0, z: 0, h: 0, p: 0)
+}
 
 public func sway(time t: Double, amount: Double) -> Sway {
     Sway(
