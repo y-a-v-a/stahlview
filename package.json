@@ -8,5 +8,6 @@
     "start": "node server.mjs",
     "mock": "node tools-mock/make-mock.mjs"
   },
-  "license": "UNLICENSED"
+  "author": "Vincent Bruijn",
+  "license": "MIT"
 }

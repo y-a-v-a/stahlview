@@ -1,8 +1,20 @@
 // Traffic: car lights flowing along the stitched paths. Path points live in a
 // float texture; each car finds its own position in the vertex shader.
+//
+// The motion is a closed form of the clock, built to be smooth frame to frame:
+//  · a car's flow coordinate advances at its own constant speed and wraps at the path's end;
+//  · traffic waves bunch the cars: a whole number of waves per path (so the warp wraps
+//    with the path and no car is ever pushed past an end), drifting slowly backwards.
+//    Every phase is kept small (fractions of a cycle) — float32 has no precision to
+//    spare for a sine of a large argument, and a coarse phase moves the cars in steps.
+//    The clock comes in whole blocks plus a remainder; what a car or a wave gains per
+//    block is a 32-bit fraction of a cycle, multiplied up in wrapping integer arithmetic;
+//  · the path is followed as a C¹ curve (cubic Hermite through the points, in 3D), so the
+//    heading, and with it the lane offset and the head/tail colour, never snaps at a vertex;
+//  · cars fade in and out over the last metres of an open path instead of popping.
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
-import { U, CURVE, NOISE, LIGHT_COMMON, SPRITE_FRAG, lightCommonUniforms, srgbHexToLinear } from './glsl.js';
+import { U, CLOCK_BLOCK, CURVE, NOISE, LIGHT_COMMON, SPRITE_FRAG, lightCommonUniforms, srgbHexToLinear } from './glsl.js';
 
 export function createTraffic(paths, terrain, density = 1) {
   const TW = 2048;
@@ -10,7 +22,7 @@ export function createTraffic(paths, terrain, density = 1) {
   const TH = Math.max(1, Math.ceil(totalPts / TW));
   const tex = new Float32Array(TW * TH * 4);
   const C = CONFIG.traffic;
-  const cars = []; // [start, count, length, dir, phase, speed, lane, rand, cls]
+  const cars = []; // [start, count, length, dir, phase, speed, lane, rand, cls, waves, wavePhase, waveAmp, fade]
   let rnd = 12345;
   const R = () => ((rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0) / 4294967296);
   let o = 0;
@@ -27,11 +39,20 @@ export function createTraffic(paths, terrain, density = 1) {
     const cls = Math.min(p.cls, 3);
     const spec = C.classes[cls];
     const dirs = p.flags & 1 ? [1] : [1, -1];
+    // a ring road has no ends to fade at
+    const closed = Math.hypot(p.pts[0] - pe, p.pts[1] - pn) < 2;
+    const fade = closed ? 0 : Math.min(C.endFade, 0.15 * len);
     for (const dir of dirs) {
+      // traffic waves: a whole number along the path, each direction its own train
+      const lam = C.waveLength[0] + (C.waveLength[1] - C.waveLength[0]) * R();
+      const waves = len >= C.waveMinPath ? Math.max(1, Math.round(len / lam)) : 0;
+      const wavePhase = R();
+      // metres of displacement per unit of jam strength (see the shader)
+      const waveAmp = waves ? len / (2 * Math.PI * waves) / 1.25 : 0;
       const count = Math.round((len / 1000) * spec.density * density * (0.7 + 0.6 * R()));
       for (let c = 0; c < count; c++) {
         const lane = 2.2 + Math.floor(R() * spec.lanes) * 3.6 + (p.flags & 1 ? -1.8 * spec.lanes : 0);
-        cars.push([start, n, len, dir, R(), spec.speed[0] + (spec.speed[1] - spec.speed[0]) * R(), lane, R(), cls]);
+        cars.push([start, n, len, dir, R(), spec.speed[0] + (spec.speed[1] - spec.speed[0]) * R(), lane, R(), cls, waves, wavePhase, waveAmp, fade]);
       }
     }
   }
@@ -44,15 +65,23 @@ export function createTraffic(paths, terrain, density = 1) {
   pathTex.needsUpdate = true;
 
   const N = cars.length;
-  const aPath = new Float32Array(N * 4), aCar = new Float32Array(N * 4);
+  const aPath = new Float32Array(N * 4), aCar = new Float32Array(N * 4), aWave = new Float32Array(N * 4);
+  const aStep = new Uint32Array(N * 2);
+  const blockStep = (rate) => { const c = CLOCK_BLOCK * Math.fround(rate); return Math.round((c - Math.floor(c)) * 4294967296) >>> 0; };
   cars.forEach((c, i) => {
     aPath.set([c[0], c[1], c[2], c[3]], i * 4);
     aCar.set([c[4], c[5], c[6], c[7] + c[8]], i * 4); // w: rand in fract, class in integer part
+    aWave.set([c[9], c[10], c[11], c[12]], i * 4);
+    // cycles gained per clock block, as 32-bit fractions: [flow, waves]
+    aStep[i * 2] = blockStep(c[5] / c[2]);
+    aStep[i * 2 + 1] = blockStep(c[9] * C.waveSpeed / c[2]);
   });
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); // unused, sizes the draw
   geo.setAttribute('aPath', new THREE.BufferAttribute(aPath, 4));
   geo.setAttribute('aCar', new THREE.BufferAttribute(aCar, 4));
+  geo.setAttribute('aWave', new THREE.BufferAttribute(aWave, 4));
+  geo.setAttribute('aStep', new THREE.BufferAttribute(aStep, 2)); // integer attribute (uvec2)
   const P = CONFIG.palette;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
@@ -61,7 +90,7 @@ export function createTraffic(paths, terrain, density = 1) {
       uHead: { value: new THREE.Vector3(...srgbHexToLinear(P.headlight)) },
       uTail: { value: new THREE.Vector3(...srgbHexToLinear(P.taillight)) },
       uHeadGain: { value: C.headGain }, uTailGain: { value: C.tailGain },
-      uCarSigma: { value: C.sigma }, uJam: { value: C.jam },
+      uCarSigma: { value: C.sigma }, uJam: { value: C.jam }, uWaveSpeed: { value: C.waveSpeed },
       uTrafficOn: { value: 1 },
     },
     vertexShader: /* glsl */ `
@@ -70,9 +99,13 @@ export function createTraffic(paths, terrain, density = 1) {
       ${LIGHT_COMMON}
       uniform sampler2D uPathTex;
       uniform vec3 uHead, uTail;
-      uniform float uHeadGain, uTailGain, uCarSigma, uJam, uTrafficOn;
+      uniform float uHeadGain, uTailGain, uCarSigma, uJam, uWaveSpeed, uTrafficOn;
+      uniform uint uClockBlock; // the clock: whole blocks…
+      uniform float uClockRem;  // …and the remainder (s), see glsl.js
       attribute vec4 aPath; // start texel, count, length (m), direction ±1
       attribute vec4 aCar;  // phase, speed (m/s), lane offset (m), class + rand
+      attribute uvec2 aStep; // cycles gained per clock block (flow, waves) as 32-bit fractions
+      attribute vec4 aWave; // waves along the path (0 = none), wave phase (cycles), m per unit jam, end fade (m)
       varying vec3 vColor;
       varying float vSigma, vSize;
       varying vec4 vShape;
@@ -81,17 +114,28 @@ export function createTraffic(paths, terrain, density = 1) {
         int ii = int(i);
         return texelFetch(uPathTex, ivec2(ii % w, ii / w), 0);
       }
+      // cycles accumulated over the whole clock blocks, modulo 1: exact, the product wraps
+      float blocks(uint step) { return float(uClockBlock * step) * (1.0 / 4294967296.0); }
       void main() {
         float L = aPath.z, n = aPath.y, dir = aPath.w;
         float rnd = fract(aCar.w);
         float cls = floor(aCar.w);
-        // σ: distance travelled in "flow space"; cars bunch where the warp compresses
-        // it (jams), and the jam pattern itself drifts backwards like a real traffic wave.
-        float sig = fract(aCar.x + uTime * aCar.y / L) * L;
-        float k = 6.2831853 / (1800.0 + 2400.0 * fract(aPath.x * 0.6180339));
-        float jam = (cls < 0.5 ? uJam : uJam * 0.5);
-        float s = sig + jam / k * sin(k * (sig + uTime * 5.0) + aPath.x);
-        s = clamp(s, 0.0, L);
+        // Flow coordinate: the car's place along the path at its own constant speed.
+        float u = fract(aCar.x + blocks(aStep.x) + uClockRem * (aCar.y / L));
+        float s = u * L;
+        if (aWave.x > 0.5) {
+          // Traffic waves. In the frame of the wave train (which drifts backwards at
+          // uWaveSpeed) every car moves as G(q) = q + A·(sin θ − ⅛ sin 2θ): its speed there
+          // is 1 + jam·(cos θ − ¼ cos 2θ)/1.25 of the nominal one, i.e. a narrow slow
+          // (dense) stretch down to 1 − jam and a broad, flat free flow up to 1 + 0.6 jam.
+          // jam < 1 keeps G monotonic: cars never pass through each other or reverse.
+          float jam = cls < 0.5 ? uJam : uJam * 0.5;
+          float th = 6.2831853 * fract(aWave.x * u + blocks(aStep.y) + uClockRem * (aWave.x * uWaveSpeed / L) + aWave.y);
+          s += jam * aWave.z * (sin(th) - 0.125 * sin(2.0 * th));
+          s = clamp(s - L * floor(s / L), 0.0, L); // whole waves: the warp wraps with the path
+        }
+        // open paths: appear and leave gently
+        float ends = aWave.w > 0.0 ? smoothstep(0.0, aWave.w, min(s, L - s)) : 1.0;
         if (dir < 0.0) s = L - s;
         // locate the segment by arc length (binary search on the cumulative length)
         float lo = 0.0, hi = n - 1.0;
@@ -100,10 +144,24 @@ export function createTraffic(paths, terrain, density = 1) {
           float mid = floor((lo + hi) * 0.5);
           if (pt(aPath.x + mid).w < s) lo = mid; else hi = mid;
         }
-        vec4 a = pt(aPath.x + lo), b = pt(aPath.x + lo + 1.0);
-        float f = clamp((s - a.w) / max(b.w - a.w, 1e-3), 0.0, 1.0);
-        vec3 p = mix(a.xyz, b.xyz, f);
-        vec2 tang = normalize(b.xz - a.xz + 1e-4) * dir;
+        // Cubic Hermite through the segment's ends (height included: the terrain under a
+        // road is sampled per point and would kink the climb). The tangent at a point is
+        // the mean of the unit chords on either side, times the segment's own length: the
+        // heading is continuous along the whole path, the speed is the nominal one through
+        // a gentle bend and eases off by cos(turn/2) into a sharp corner.
+        float i0 = aPath.x + lo;
+        vec4 a = pt(i0), b = pt(i0 + 1.0);
+        vec4 a0 = pt(i0 - (lo > 0.5 ? 1.0 : 0.0)), b1 = pt(i0 + (lo < n - 2.5 ? 2.0 : 1.0));
+        float seg = max(b.w - a.w, 1e-3);
+        vec3 ab = b.xyz - a.xyz, c = ab / seg;
+        vec3 cin = a.w - a0.w > 1e-3 ? (a.xyz - a0.xyz) / (a.w - a0.w) : c;
+        vec3 cout = b1.w - b.w > 1e-3 ? (b1.xyz - b.xyz) / (b1.w - b.w) : c;
+        vec3 ta = seg * 0.5 * (cin + c), tb = seg * 0.5 * (c + cout);
+        float f = clamp((s - a.w) / seg, 0.0, 1.0), f2 = f * f, f3 = f2 * f;
+        vec3 p = a.xyz + (3.0 * f2 - 2.0 * f3) * ab + (f3 - 2.0 * f2 + f) * ta + (f3 - f2) * tb;
+        vec2 vel = 6.0 * (f - f2) * ab.xz + (3.0 * f2 - 4.0 * f + 1.0) * ta.xz + (3.0 * f2 - 2.0 * f) * tb.xz;
+        // (a hairpin in the data can stall the curve for an instant: head along the chord there)
+        vec2 tang = normalize(dot(vel, vel) > 1e-3 * seg * seg ? vel : ab.xz + 1e-4) * dir;
         vec2 right = vec2(-tang.y, tang.x);
         p.xz += right * aCar.z;
 
@@ -121,7 +179,7 @@ export function createTraffic(paths, terrain, density = 1) {
         float turb;
         vec3 tw = twinkle(wp, d, rnd, fract(rnd * 7.3), fract(rnd * 13.1), turb);
         float vis = max(uLightsVis, 0.35);       // headlights are on before the street lights
-        vColor = col * energy * tw * extinction(d) * vis * uTrafficOn;
+        vColor = col * energy * tw * extinction(d) * vis * uTrafficOn * ends;
         wp.y += sigma * d / uFocal;
         vec4 mv = viewMatrix * vec4(wp, 1.0);
         gl_Position = projectionMatrix * pullForward(mv, sigma, d, uCamPos.y - wp.y);

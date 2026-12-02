@@ -25,6 +25,16 @@ export const CONFIG = {
     fovMin: 9, fovMax: 55,
     near: 2, far: 260000,
     sway: 0.035,         // m of idle positional sway
+    // drift mode (D): the view wanders slowly on its own. [centre, amplitude] in deg for
+    // heading and pitch, [tightest, widest] for the fov; speeds are upper limits.
+    drift: {
+      heading: [178, 62], pitch: [-5.5, 3.2], fov: [13, 44],
+      panSpeed: 0.011,   // of the vertical fov per second (≈ 90 s to cross the frame's height)
+      zoomSpeed: 0.012,  // fraction of the fov per second
+      pull: 0.04,        // 1/s, how eagerly the view closes on its wandering target
+      inertia: 3.5,      // s, low-pass on the drift velocity
+      hold: 4,           // s of rest after the user lets go
+    },
   },
 
   earth: { radius: 6371000, refraction: 0.13 },
@@ -132,7 +142,8 @@ export const CONFIG = {
   buildings: {
     albedo: 0.05,        // reflectance of the facades/roofs to sky and city light
     toneVariation: 0.14, // ± per-building tone, separates overlapping towers
-    topLight: 0.6,       // how much sky the roofs catch (the faint sky-lit top)
+    topLight: 0.95,      // how much sky the roofs catch, relative to open ground (1 = the same)
+    roofFill: 1.1,       // roofs' share of the lamp fill below (× lampFill; ≈ 1 keeps them level with the streets)
     facadeLift: 0.08,    // facades a touch lighter than roofs so the volume reads
     glowHeight: 30,      // m: the warm city glow fades up the facade over this height
     glowGain: 1.0,
@@ -153,7 +164,11 @@ export const CONFIG = {
       { density: 6, speed: [8, 13], lanes: 1 },   // secondary
     ],
     headGain: 3.2, tailGain: 1.8, sigma: 1.2,
-    jam: 0.72,           // 0..1 strength of the traffic-wave clumping
+    jam: 0.72,           // 0..1 strength of the traffic-wave clumping (halved off the motorways); must stay < 1
+    waveLength: [1800, 4200], // m: spacing of the traffic waves, chosen per path and direction
+    waveSpeed: 5,        // m/s: the waves drift backwards through the traffic
+    waveMinPath: 600,    // m: shorter paths carry no wave
+    endFade: 60,         // m over which cars fade in and out at the ends of a path
     maxCars: 180000,
   },
 

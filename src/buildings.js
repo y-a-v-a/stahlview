@@ -56,7 +56,7 @@ const FRAG = /* glsl */ `
   ${SKY}
   uniform vec3 uCamPos;
   uniform float uHazeLen, uLightsVis, uCityHaze;
-  uniform float uAlbedo, uToneVar, uFacadeLift, uGlowHeight, uGlowGain, uRim, uLampFill;
+  uniform float uAlbedo, uToneVar, uFacadeLift, uGlowHeight, uGlowGain, uRim, uLampFill, uRoofFill;
   uniform vec3 uGroundGlow;
   uniform sampler2D uDensity;
   uniform vec4 uDensityBounds;
@@ -72,8 +72,11 @@ const FRAG = /* glsl */ `
     float side = 1.0 - up;
     float albedo = uAlbedo * (1.0 + uToneVar * (vTone * 2.0 - 1.0));
     // sky light: tops see the whole sky, facades the sky in the direction they face
-    vec3 skyTop = uZenith * 0.9 + uHorizon * 0.4;
-    vec3 skySide = skyColor(normalize(vec3(n.x, 0.3, n.z)));   // the sky a facade sees, above the glow band
+    // (the roofs get the terrain's own sky term, so they follow the ground through dusk)
+    vec3 skyTop = (uZenith * 0.9 + uHorizon * 0.35) * vec3(1.0, 0.94, 0.86);
+    // the sky a facade sees, above the glow band. (The hair on z keeps the bearing defined
+    // for a roof's straight-up normal: atan(0, 0) is undefined and turned the roofs black.)
+    vec3 skySide = skyColor(normalize(vec3(n.x, 0.3, n.z + 1e-4)));
     vec3 light = skyTop * up * uRim + skySide * side * (0.55 + uFacadeLift);
     // the city's warm glow reaches up the lower floors
     float dens = 0.5;
@@ -86,7 +89,7 @@ const FRAG = /* glsl */ `
     vec3 col = albedo * light;
     // the street lamps light the roofs and walls about as much as the ground between
     // them, so at night the bodies sink into the carpet instead of reading as cut-outs
-    col += uGroundGlow * dens * dens * uLightsVis * (0.75 * up + 0.55 * side) * uLampFill;
+    col += uGroundGlow * dens * dens * uLightsVis * (uRoofFill * up + 0.55 * side) * uLampFill;
     // the same aerial perspective as the terrain
     float f = 1.0 - exp(-d / uHazeLen);
     vec3 hz = hazeColor(dir);
@@ -159,7 +162,7 @@ export function createBuildings(volumes, terrain, camE = 0, camN = 0) {
     ...U, ...groundUniforms,
     uAlbedo: { value: B.albedo }, uToneVar: { value: B.toneVariation },
     uFacadeLift: { value: B.facadeLift }, uGlowHeight: { value: B.glowHeight },
-    uGlowGain: { value: B.glowGain }, uRim: { value: B.topLight }, uLampFill: { value: B.lampFill },
+    uGlowGain: { value: B.glowGain }, uRim: { value: B.topLight }, uLampFill: { value: B.lampFill }, uRoofFill: { value: B.roofFill },
   };
   const mat = new THREE.ShaderMaterial({
     uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide,

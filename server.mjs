@@ -18,6 +18,6 @@ createServer((req, res) => {
   let st;
   try { st = statSync(file); } catch { res.writeHead(404).end('not found'); return; }
   if (st.isDirectory()) { res.writeHead(302, { Location: p + '/' }).end(); return; }
-  res.writeHead(200, { 'Content-Type': types[extname(file)] || 'application/octet-stream', 'Content-Length': st.size, 'Cache-Control': 'no-cache' });
+  res.writeHead(200, { 'Content-Type': types[extname(file)] || (extname(file) ? 'application/octet-stream' : 'text/plain; charset=utf-8'), 'Content-Length': st.size, 'Cache-Control': 'no-cache' });
   createReadStream(file).pipe(res);
 }).listen(port, () => console.log(`Case Study House Nº 22 → http://localhost:${port}/`));

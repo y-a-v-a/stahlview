@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { U, CURVE, NOISE, LIGHT_COMMON, SPRITE_FRAG, lightCommonUniforms, srgbHexToLinear } from './glsl.js';
+import { sectorKey, curvedBoundingSphere } from './sectors.js';
 
 // ---- palette: per kind, a weighted list of colors (chosen per light by hash) ----
 function buildPalette() {
@@ -74,10 +75,6 @@ export function createLights(L, terrain, relocate = null) {
     color[i * 4 + 2] = Math.round(Math.sqrt(c[2]) * 255);
     color[i * 4 + 3] = (isSodium(c) ? 128 : 0) | (hashU32(i + 7919) & 127);
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('aMeta', new THREE.BufferAttribute(meta, 4));
-  geo.setAttribute('aColor', new THREE.BufferAttribute(color, 4, true));
   const kinds = CONFIG.kinds;
   const P = CONFIG.palette;
   const mat = new THREE.ShaderMaterial({
@@ -206,15 +203,48 @@ export function createLights(L, terrain, relocate = null) {
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation,
     depthTest: true, depthWrite: false, transparent: true,
   });
-  const points = new THREE.Points(geo, mat);
-  points.frustumCulled = false;
-  points.renderOrder = 10;
-  points.setQuality = (q) => {
+  // One Points object per sector of the view (see sectors.js), each keeping the file
+  // order, so a prefix of every bin is still the same uniform subsample of the city.
+  const bins = new Map();
+  for (let i = 0; i < n; i++) {
+    const key = sectorKey(pos[i * 3], -pos[i * 3 + 2]);
+    let b = bins.get(key);
+    if (!b) bins.set(key, (b = []));
+    b.push(i);
+  }
+  const group = new THREE.Group();
+  const parts = [];
+  for (const ids of bins.values()) {
+    const m = ids.length;
+    const bp = new Float32Array(m * 3), bm = new Uint8Array(m * 4), bc = new Uint8Array(m * 4);
+    for (let j = 0; j < m; j++) {
+      const i = ids[j];
+      bp.set(pos.subarray(i * 3, i * 3 + 3), j * 3);
+      bm.set(meta.subarray(i * 4, i * 4 + 4), j * 4);
+      bc.set(color.subarray(i * 4, i * 4 + 4), j * 4);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(bp, 3));
+    geo.setAttribute('aMeta', new THREE.BufferAttribute(bm, 4));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(bc, 4, true));
+    geo.boundingSphere = curvedBoundingSphere(bp);
+    const points = new THREE.Points(geo, mat);
+    points.renderOrder = 10;
+    group.add(points);
+    parts.push({ geo, ids: Uint32Array.from(ids) });
+  }
+  group.setQuality = (q) => {
     const count = Math.max(1, Math.floor(n * q));
-    geo.setDrawRange(0, count);
+    for (const { geo, ids } of parts) {
+      // how many of this bin's lights are among the first `count` of the file
+      let lo = 0, hi = ids.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (ids[mid] < count) lo = mid + 1; else hi = mid; }
+      geo.setDrawRange(0, lo);
+    }
     mat.uniforms.uQualityGain.value = n / count;
   };
-  return points;
+  group.userData = { bins: parts.length };
+  return group;
 }
 
 // Light density (for the warm ground wash) and its azimuthal profile (for the

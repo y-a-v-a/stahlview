@@ -22,6 +22,15 @@ Any static file server works (`python3 -m http.server`); all URLs are relative, 
 the folder can be published as-is on GitHub Pages. The map data in `data/` is
 ~8.5 MB and is fetched once with a hairline progress bar.
 
+### Deploying to Vercel
+
+The repository deploys as it is: a static site with no build step. `vercel.json` says so
+(no framework, no install or build command, so the repository root is served) and
+`.vercelignore` leaves the data pipeline, the mock tools, the screenshots and the local
+server out of the upload, so only `index.html`, `src/`, `vendor/` and `data/` are served.
+Either import the Git repository in the Vercel dashboard (no settings to change), or run
+`npx vercel` in this folder for a preview and `npx vercel --prod` for production.
+
 The piece autoplays from the last sunlight (sun +2°) into astronomical night (−18°)
 in about 90 s and then stays in the night, which is meant to be lingered in.
 
@@ -30,11 +39,15 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 | drag | look around (with inertia) |
 | wheel / pinch | zoom (FOV 55° … 9°) — telephoto into downtown or down an avenue |
 | hairline at the bottom | scrub through dusk (appears on mouse move) |
+| C, or the ≡ at the bottom left | controls panel: drift, play / pause, replay, sunset speed, layers, frame rate and steady pacing, fullscreen |
+| D | drift: the view pans and zooms very slowly on its own; drag or zoom at any time, it resumes a few seconds after you let go |
 | space | play / pause the sunset |
 | R | replay from sunset |
+| − / + | sunset speed: real time (98 min), ¼, ½, 1× (90 s), 2×, 4× |
 | H | hide / show the house |
 | B | hide / show the building bodies |
 | F | fullscreen |
+| I, or "credits" in the controls panel | copyright, license and credits |
 
 ## URL parameters
 
@@ -42,6 +55,8 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 |---|---|
 | `t=0..1` | timeline position (0 = sun +2°, 1 = −18°) |
 | `paused=1` | don't advance the timeline |
+| `speed=x` | sunset speed, 1 = the 90 s default; `speed=real` for the true pace of dusk |
+| `drift=1` | start with the slow automatic pan and zoom on (tuned in `CONFIG.camera.drift`) |
 | `heading=deg` | view direction, 0 = north, clockwise (default 168) |
 | `pitch=deg` | (default −4.5) |
 | `fov=deg` | vertical field of view (default 38) |
@@ -49,9 +64,11 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 | `house=0` | hide the house |
 | `data=dir` | data directory (default `data`; `data-mock` for the generated mock) |
 | `quality=0..1` | fraction of lights drawn (prefix subsample, brightness compensated) |
-| `auto=0` | disable automatic quality reduction on slow frames |
+| `auto=0` | don't step down in frame rate, resolution or light count when frames are late |
+| `pace=0` | draw on every display refresh at full resolution (no frame pacing; see Performance) |
 | `time=s` | freeze the animation clock (twinkle, traffic, aircraft) — for reproducible screenshots |
 | `msaa=0/4/8`, `dpr=1..2`, `bloom=0`, `grain=0`, `sway=0` | rendering knobs |
+| `split=0/1` | draw the light sprites in a second, un-multisampled pass (default: on when the device pixel ratio is ≥ 2; see Performance) |
 | `lights=0`, `traffic=0`, `aircraft=0`, `buildings=0` | hide layers |
 | `debug=1` | landmark labels (from `meta.landmarks`) for composing views |
 
@@ -74,14 +91,19 @@ src/sky.js          full-screen sky (twilight, Belt of Venus, light-pollution do
                     setting sun, crescent moon with earthshine), ~80 real bright stars
 src/terrain.js      near/mid/far heightmap meshes + ocean apron, aerial perspective
 src/buildings.js    building bodies from buildings.bin: dark extruded volumes in spatial chunks
-src/lights.js       the city: one Points draw, switch-on choreography, twinkle,
-                    palette; light density map and azimuth glow profile
-src/traffic.js      cars moving along paths.bin, positioned in the vertex shader
+src/lights.js       the city: point sprites in view-sector bins, switch-on choreography,
+                    twinkle, palette; light density map and azimuth glow profile
+src/sectors.js      bearing × distance bins as seen from the house, for frustum culling
+src/traffic.js      cars moving along paths.bin, positioned in the vertex shader (smooth
+                    closed-form motion: traffic waves, C¹ paths, an exact clock)
 src/aircraft.js     LAX arrivals on the 3° glideslope (+ one departure)
 src/house.js        the living-room corner: steel, glass sheen, polished floor, pool
-src/post.js         HDR → 7-mip bloom → filmic tone map, vignette, grain, dither
-src/controls.js     drag / zoom / idle sway
-src/ui.js           title, clock, scrubber, keys, cursor hiding
+src/post.js         the scene passes (MSAA solids, optional sprite overlay pass), then
+                    HDR → 7-mip bloom → filmic tone map, vignette, grain, dither
+src/pacer.js        frame pacing: an even frame rate the renderer can hold, found by watching
+                    for missed display refreshes
+src/controls.js     drag / zoom / idle sway / drift
+src/ui.js           title, clock, scrubber, keys, controls panel, cursor hiding
 vendor/three/       three.js r187 (three.module.js + three.core.js), MIT
 tools/              the data pipeline (separate; see tools/DATA_FORMAT.md)
 tools-mock/         `npm run mock` writes plausible fake data to data-mock/;
@@ -132,15 +154,76 @@ tools-mock/         `npm run mock` writes plausible fake data to data-mock/;
 
 Designed for laptop GPUs: ~714k static lights + ~150k cars, each a 3–20 px point
 sprite with all animation in the vertex shader; no per-frame CPU loops over lights
-(only ~80 stars and ~45 aircraft lights are updated on the CPU). If the average frame
-time exceeds 24 ms the light count is reduced (any prefix of `lights.bin` is a uniform
+(only ~80 stars and ~45 aircraft lights are updated on the CPU). If frames run clearly
+slower than the paced rate (and over 24 ms) the light count is reduced (any prefix of `lights.bin` is a uniform
 subsample, brightness-compensated). Small touch devices start at `quality=0.5`.
 Device pixel ratio is capped at 2. Rendering pauses in hidden tabs.
+
+The frame is fill-bound, not vertex-bound, and almost all of the fill is the sprites
+being blended into the 4× multisampled half-float target. What keeps that cheap:
+
+- **One pass into the MSAA target.** The house is drawn in the world pass (its own
+  near/far projection, depth squeezed in front of the world's) instead of after a
+  mid-frame depth clear, which made the GPU store and reload the whole multisampled
+  target. Drawn first, it also masks the sky, terrain and lights behind the roof and floor;
+  the sky is drawn last, on the far plane, only where it is seen.
+- **No `discard` in the sprite shader** — the Gaussian is clamped to zero instead.
+  Same picture; in a multisampled target the discard cost about as much as everything else.
+- **Split pass on high-density displays** (`split`, default when the pixel ratio is ≥ 2):
+  the solids are resolved first, then the sprites and the glass are drawn on top without
+  multisampling, depth-tested against the resolved depth. The sprites then cost a
+  quarter. Occlusion of a light by an edge in front of it is decided per pixel rather
+  than per sample, which is invisible at 2× but slightly steps silhouettes against
+  the glow at 1× — hence the default. `split=1` forces it (about a third faster at 1×).
+- **Frustum culling of the lights**: the eye never leaves the room, so lights are binned
+  by bearing × distance from it (`src/sectors.js`); zoomed-in and panned views skip most
+  of the vertex work.
+
+Measured on an Apple M2, night view, full window (frame time on the GPU):
+1440×693 at 1×: 10.5 → 7.2 ms (`split=1`: 4.9 ms); 2880×1386 at 2×: 22.5 → 10.9 ms.
+
+### Smooth motion
+
+Two things make moving lights look fast-slow-fast-slow, and both are handled:
+
+- **Where a car is.** A car's position is a closed form of the clock, and every step of
+  it is kept smooth and precise in float32 (`src/traffic.js`): phases stay fractions of
+  a cycle (a sine of a large argument moves in steps — that alone used to jolt half the
+  cars by more than half a metre per frame); what accumulates over the hour is carried in
+  wrapping integer arithmetic; traffic waves come in whole numbers per path, so no car is
+  pushed past the end of its road and parked there; paths are followed as C¹ curves in
+  3D, so the heading and the lane offset never snap at a vertex; cars fade in and out at
+  the ends of a path. Frame-to-frame jolt of the median car: 0.7 m → 0.8 cm (the float32
+  floor of a 45 km wide scene).
+- **When a frame is shown.** A frame that sometimes makes the next display refresh and
+  sometimes misses it is shown for uneven lengths of time. `src/pacer.js` measures the
+  display's refresh period, draws on every k-th refresh, and watches the share of late
+  frames: while too many are late it steps down — 85 % of the resolution, then one more
+  refresh per frame at full resolution — and rests on the first level that holds. What
+  holds changes with what else the machine is doing (the same M2 at 2560×1290 on a
+  70 Hz display made every refresh when idle and half of them when busy: 46 fps with
+  every other frame late → a steady 35 fps), so after 30 s of clean running it tries one
+  level up again, waiting twice as long after each failed try. The level is remembered
+  per window size. The controls panel shows the frame rate and the share of late
+  frames; "steady" there (or `pace=0`) turns the pacing off.
+
+Measured as displayed (each car's step on screen between the frames actually shown;
+unevenness = standard deviation of the step over its mean, median over the cars in view;
+M2, 2560×1233 at 1×, 70 Hz): at a clean 70 fps, 50 % before → 8 %, the largest step
+3.4× the mean → 1.3×. With the GPU work doubled: 44 fps with 41 % of the frames off
+the beat and 49 % unevenness before → an even 35 fps, none off the beat, 5 %; back at
+70 fps and full resolution within 35 s of the load ending. With all eight cores kept
+busy by other processes: 40 fps, 34 % off the beat, 82 % before → 30 fps, 19 % off the
+beat, 34 % — better, not smooth; in the worst of it nothing holds, and the pacer then
+returns to the full rate and stops adapting for a while. Heat alone made no difference:
+straight after 14 minutes of that load the machine was back at a clean 70 fps.
 
 ## Data and credits
 
 - Map data: © [Overture Maps Foundation](https://overturemaps.org) and
-  © OpenStreetMap contributors (ODbL). Elevation: AWS Terrain Tiles (Mapzen / Terrarium;
+  © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL; Overture
+  places under CDLA Permissive 2.0). The files in `data/` are derived from them and stay
+  under those licenses; the MIT license below covers the code only. Elevation: AWS Terrain Tiles (Mapzen / Terrarium;
   sources include USGS 3DEP, SRTM, GMTED, ETOPO1). See `tools/` and
   `tools/DATA_FORMAT.md` for how `data/` is produced.
 - [three.js](https://threejs.org) (MIT).
@@ -148,3 +231,14 @@ Device pixel ratio is capped at 2. Rendering pauses in hidden tabs.
   is a simplified, approximate homage built on its real footprint.
 - Inspiration: Alex Israel's aerial night paintings of Los Angeles; Julius Shulman's 1960
   photograph of the living room at night; David Hockney's LA.
+
+The same credits are shown in the piece itself (press I).
+
+## License
+
+The code is released under the [MIT License](LICENSE). The map data in `data/` and the
+vendored three.js keep their own licenses, as listed above.
+
+---
+
+© 2026 Vincent Bruijn
