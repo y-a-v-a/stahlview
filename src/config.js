@@ -142,7 +142,8 @@ export const CONFIG = {
   buildings: {
     albedo: 0.05,        // reflectance of the facades/roofs to sky and city light
     toneVariation: 0.14, // ± per-building tone, separates overlapping towers
-    topLight: 0.6,       // how much sky the roofs catch (the faint sky-lit top)
+    topLight: 0.95,      // how much sky the roofs catch, relative to open ground (1 = the same)
+    roofFill: 1.1,       // roofs' share of the lamp fill below (× lampFill; ≈ 1 keeps them level with the streets)
     facadeLift: 0.08,    // facades a touch lighter than roofs so the volume reads
     glowHeight: 30,      // m: the warm city glow fades up the facade over this height
     glowGain: 1.0,
