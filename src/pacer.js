@@ -44,7 +44,8 @@ export class Pacer {
     this.all = []; this.pure = []; this.estAt = 0;
     this.iv = []; this.winStart = 0; this.holdUntil = 0; this.strikes = 0;
     this.stats = { missed: 0, fps: 0 };
-    this.key = ''; this.saveAt = Infinity; this.probeAt = Infinity;
+    this.key = ''; this.saveAt = Infinity;
+    this.probeAt = Infinity; this.probeAny = false; this.probes = 0; // see judge()
     this.level = 0; this.levels = [];
     this.rebuild();
   }
@@ -94,7 +95,7 @@ export class Pacer {
     const i = this.levels.findIndex((l) => l.k === note.k && l.scale === note.scale);
     if (i > 0) {
       this.go(i, performance.now());
-      if (Date.now() - note.at > RETRY_DAYS * 864e5) this.probeAt = performance.now() + 20000;
+      if (Date.now() - note.at > RETRY_DAYS * 864e5) { this.probeAt = performance.now() + 20000; this.probeAny = true; }
     }
     return i >= 0;
   }
@@ -164,15 +165,22 @@ export class Pacer {
     this.stats.fps = 1000 * this.iv.length / this.iv.reduce((s, x) => s + x, 0);
     this.iv.length = 0; this.winStart = now;
     if (!this.enabled || !this.adaptive) return;
-    if (now >= this.probeAt) {
-      // an old note: see whether the level above holds today (it comes back down if not)
+    if (now >= this.probeAt && missed <= MISSED) {
+      // A second opinion, one level up (it comes back down if that does not hold): for a
+      // note that is getting old, and — only for the resolution, never for the rate, where
+      // failing shows — a while after stepping down, since one bad moment can cost a level.
       this.probeAt = Infinity;
-      if (missed <= MISSED && this.level > 0) { this.go(this.level - 1, now); this.saveAt = now + 8000; return; }
+      if (this.level > 0 && (this.probeAny || this.levels[this.level - 1].k === this.current.k)) {
+        this.probeAny = false; this.probes++;
+        this.go(this.level - 1, now); this.saveAt = now + 8000;
+        return;
+      }
     }
     if (missed > MISSED) this.strikes++; else this.strikes = 0;
     if ((missed > MISSED_NOW || this.strikes >= 2) && this.level < this.levels.length - 1) {
       this.go(this.level + 1, now);
       this.saveAt = now + 8000; // note it once it has held for a while
+      if (this.current.scale < 1 && this.probes < 2) this.probeAt = now + 25000;
     }
   }
 }
