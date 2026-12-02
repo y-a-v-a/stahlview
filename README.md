@@ -190,8 +190,8 @@ Two things make moving lights look fast-slow-fast-slow, and both are handled:
   display's refresh period, draws on every k-th refresh, and watches the share of late
   frames: while too many are late it steps down — 85 % of the resolution, then one more
   refresh per frame at full resolution — and rests on the first level that holds. What
-  holds changes with the machine's temperature and load (the same M2 at 2560×1290 on a
-  70 Hz display made every refresh when cool and half of them when warm: 46 fps with
+  holds changes with what else the machine is doing (the same M2 at 2560×1290 on a
+  70 Hz display made every refresh when idle and half of them when busy: 46 fps with
   every other frame late → a steady 35 fps), so after 30 s of clean running it tries one
   level up again, waiting twice as long after each failed try. The level is remembered
   per window size. The controls panel shows the frame rate and the share of late
@@ -202,11 +202,11 @@ unevenness = standard deviation of the step over its mean, median over the cars 
 M2, 2560×1233 at 1×, 70 Hz): at a clean 70 fps, 50 % before → 8 %, the largest step
 3.4× the mean → 1.3×. With the GPU work doubled: 44 fps with 41 % of the frames off
 the beat and 49 % unevenness before → an even 35 fps, none off the beat, 5 %; back at
-70 fps and full resolution within 35 s of the load ending. Right after nine minutes of
-all cores at full load (a genuinely warm, throttled machine): 40 fps, 34 % off the beat,
-82 % before → 30 fps, 19 % off the beat, 34 % — better, not smooth; within a minute it
-had climbed back to 70 fps by itself. While every core stays busy elsewhere nothing
-holds; the pacer then returns to the full rate and stops adapting for a while.
+70 fps and full resolution within 35 s of the load ending. With all eight cores kept
+busy by other processes: 40 fps, 34 % off the beat, 82 % before → 30 fps, 19 % off the
+beat, 34 % — better, not smooth; in the worst of it nothing holds, and the pacer then
+returns to the full rate and stops adapting for a while. Heat alone made no difference:
+straight after 14 minutes of that load the machine was back at a clean 70 fps.
 
 ## Data and credits
 

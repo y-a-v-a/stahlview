@@ -13,8 +13,8 @@
 //    refresh per frame at full resolution again, and so on down to 30-odd fps. It rests
 //    on the first level that holds: a steady 35 fps is far easier on the eye than 50
 //    with every third frame late;
-//  · what holds changes — the same machine that makes every refresh when cool can miss
-//    half of them when warm or busy — so after a while of clean running one level up is
+//  · what holds changes — the same machine that makes every refresh when idle can miss
+//    half of them when busy — so after a while of clean running one level up is
 //    tried again. If that fails it comes straight back down, and the wait before the
 //    next try doubles (30 s, 1 min, 2 min … 10 min), so a machine that really cannot do
 //    better is left in peace;
