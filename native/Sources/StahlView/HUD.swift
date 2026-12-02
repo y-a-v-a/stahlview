@@ -102,7 +102,7 @@ struct MenuButton: View {
     @State private var hover = false
     var body: some View {
         Button { hud.panelOpen.toggle() } label: {
-            Text("≡").font(.custom("Helvetica Neue", size: 15))
+            Text("≡").font(.custom("Helvetica Neue", size: 20))
                 .foregroundStyle(ink.opacity(hover || hud.panelOpen ? 0.86 : 0.66))
                 .frame(width: 36, height: 36)
                 .contentShape(Rectangle())

@@ -36,6 +36,7 @@ struct Arguments {
     var size = (w: 1920, h: 1080)
     var benchmark: Int?
     var exitAfter: Double?
+    var showPanel = false, showCredits = false
     var unknown: [String] = []
 
     init(_ argv: [String] = Array(CommandLine.arguments.dropFirst())) {
@@ -64,6 +65,8 @@ struct Arguments {
             case "--no-sway": sway = false
             case "--no-pace": pace = false
             case "--exit-after": exitAfter = number()
+            case "--controls": showPanel = true
+            case "--credits": showCredits = true
             case "--extinction": extinction = true
             case "--quality": quality = number().map { min(1, max(0.05, $0)) }
             case "--scale": scale = number().map { min(1, max(0.25, $0)) }

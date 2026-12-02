@@ -50,6 +50,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let full = args.fullscreen ?? defaults.bool(forKey: "fullscreen")
         engine.load { [weak self] in
+            if self?.args.showPanel == true { self?.engine.hud.panelOpen = true }
+            if self?.args.showCredits == true { self?.engine.hud.creditsOpen = true }
             if let s = self?.args.exitAfter { DispatchQueue.main.asyncAfter(deadline: .now() + s) { NSApp.terminate(nil) } }
         }
         if full { DispatchQueue.main.async { self.window.toggleFullScreen(nil) } }
