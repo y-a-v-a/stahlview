@@ -37,6 +37,19 @@
   #panel button.on { color: #f4ecdc; border-bottom-color: rgba(236, 228, 214, 0.7); }
   #panel output { padding: 4px 6px; color: rgba(236, 228, 214, 0.66); font-variant-numeric: tabular-nums; }
   #panel kbd { font: inherit; margin-left: auto; padding: 0 10px 0 22px; color: rgba(236, 228, 214, 0.34); }
+  #credits { inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(3, 4, 6, 0.6); opacity: 0; visibility: hidden; transition: opacity 0.4s ease, visibility 0s 0.4s; pointer-events: auto; }
+  body.credits #credits { opacity: 1; visibility: visible; transition: opacity 0.4s ease; }
+  #credits article { box-sizing: border-box; width: min(680px, calc(100vw - 40px)); max-height: calc(100vh - 40px); overflow: auto; padding: 36px 40px 30px; background: rgba(6, 7, 10, 0.9); border: 1px solid rgba(236, 228, 214, 0.1); border-radius: 3px; font-weight: 300; font-size: 16px; line-height: 1.65; letter-spacing: 0.03em; color: rgba(236, 228, 214, 0.8); }
+  #credits h2 { margin: 0 0 10px; font-weight: 200; font-size: 21px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--ink); }
+  #credits h3 { margin: 26px 0 6px; font-weight: 400; font-size: 13px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-dim); }
+  #credits p { margin: 8px 0 0; }
+  #credits .own { margin-top: 18px; color: var(--ink); }
+  #credits a { color: inherit; text-decoration: underline; text-decoration-color: rgba(236, 228, 214, 0.35); text-underline-offset: 3px; }
+  #credits a:hover { color: var(--ink); text-decoration-color: currentColor; }
+  #credits button { margin-top: 26px; padding: 4px 0; font: inherit; font-size: 13px; font-weight: 400; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(236, 228, 214, 0.66); background: none; border: 0; border-bottom: 1px solid rgba(236, 228, 214, 0.5); cursor: pointer; }
+  #credits button:hover { color: var(--ink); }
+  #credits button:focus { outline: none; }
+  #credits button:focus-visible, #credits a:focus-visible { outline: 1px solid rgba(236, 228, 214, 0.45); outline-offset: 4px; }
   #labels { inset: 0; }
   #labels span { position: absolute; font-size: 10px; letter-spacing: 0.08em; color: rgba(120, 255, 200, 0.85); transform: translate(-50%, -140%); white-space: nowrap; }
   body.noui .ui:not(#labels) { display: none; }
@@ -58,6 +71,24 @@
     <div class="row"><span>Show</span><button data-act="house">house</button><button data-act="buildings">buildings</button><kbd>H · B</kbd></div>
     <div class="row"><span>Frames</span><button data-act="steady" title="Draw at an even rate the renderer can hold, instead of on every display refresh">steady</button><output id="fps">–</output></div>
     <div class="row"><span>Screen</span><button data-act="fullscreen">fullscreen</button><button data-act="close">close</button><kbd>F · C</kbd></div>
+    <div class="row"><span>About</span><button data-act="credits">credits</button><kbd>I</kbd></div>
+  </div>
+  <div id="credits" class="ui" role="dialog" aria-modal="true" aria-labelledby="credits-title">
+    <article>
+      <h2 id="credits-title">Case Study House Nº 22</h2>
+      <p>Dusk over Los Angeles from the living room of the Stahl House, drawn from the real map in light.</p>
+      <p class="own">&copy; 2026 Vincent Bruijn</p>
+      <p>The code is released under the <a href="./LICENSE" target="_blank" rel="noopener">MIT License</a>.</p>
+      <h3>Map data</h3>
+      <p>Streets, buildings, land use and places: &copy; <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> and &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, under the Open Database License (ODbL) and CDLA Permissive 2.0. The data served with this page is derived from them and stays under those licenses.</p>
+      <p>Elevation: <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Terrain Tiles on AWS</a> (Mapzen), from USGS 3DEP, SRTM, GMTED2010 and ETOPO1.</p>
+      <h3>Software</h3>
+      <p><a href="https://threejs.org" target="_blank" rel="noopener">three.js</a>, &copy; three.js authors, MIT License.</p>
+      <h3>The house</h3>
+      <p>The Stahl House, Case Study House Nº 22, was designed by Pierre Koenig (1959&ndash;60). The model here is a simplified, approximate homage built on its real footprint. This is an independent work, not affiliated with or endorsed by the Stahl House.</p>
+      <p>With a debt to Julius Shulman's 1960 photograph of the living room at night, Alex Israel's aerial night paintings and David Hockney's Los Angeles.</p>
+      <button data-act="credits-close">close</button>
+    </article>
   </div>
   <div id="msg" class="ui"></div>
   <div id="labels" class="ui"></div>

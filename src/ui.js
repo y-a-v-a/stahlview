@@ -29,14 +29,26 @@ export class UI {
       b.blur(); // so that space keeps meaning play / pause
       if (b.dataset.act === 'fullscreen') this.fullscreen();
       else if (b.dataset.act === 'close') this.togglePanel(false);
+      else if (b.dataset.act === 'credits') this.toggleCredits(true);
       else onAction(b.dataset.act, b.dataset.val);
+    });
+    // credits: closed by its button, a click beside the card, Esc or I
+    this.credits = $('credits'); this.creditsOpen = false;
+    this.credits.addEventListener('click', (e) => {
+      if (e.target === this.credits || e.target.closest('button')) this.toggleCredits(false);
     });
     window.addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
+      if (this.creditsOpen) {
+        // the card is modal: only its own keys; Tab, Enter and space are left to its links and button
+        if (k === 'escape' || k === 'i') this.toggleCredits(false);
+        return;
+      }
       if (k === ' ') e.preventDefault();
       if (k === 'f') this.fullscreen();
       if (k === 'c') this.togglePanel();
+      if (k === 'i' && this.enabled) this.toggleCredits(true);
       if (k === 'escape') this.togglePanel(false);
       onKey(k);
       this.activity();
@@ -49,6 +61,11 @@ export class UI {
   togglePanel(on = !this.panelOpen) {
     this.panelOpen = on;
     document.body.classList.toggle('panel', on);
+  }
+  toggleCredits(on = !this.creditsOpen) {
+    this.creditsOpen = on;
+    document.body.classList.toggle('credits', on);
+    if (on) this.credits.querySelector('button').focus({ preventScroll: true }); else document.activeElement?.blur?.();
   }
   // reflect the app's state in the panel: { drift, play, house, buildings, speed (index) }
   setState(s) {
@@ -78,7 +95,7 @@ export class UI {
   showTitle(on) { this.title.style.opacity = on ? 1 : 0; }
   update(t, clockText, sinceStart) {
     if (!this.enabled) return;
-    const idle = !this.panelOpen && performance.now() - this.lastActivity > 2600;
+    const idle = !this.panelOpen && !this.creditsOpen && performance.now() - this.lastActivity > 2600;
     document.body.classList.toggle('idle', idle && !this.scrubbing);
     // title: in at 1.5 s, out at 9 s
     this.showTitle(sinceStart > 1.5 && sinceStart < 9);

@@ -22,6 +22,15 @@ Any static file server works (`python3 -m http.server`); all URLs are relative, 
 the folder can be published as-is on GitHub Pages. The map data in `data/` is
 ~8.5 MB and is fetched once with a hairline progress bar.
 
+### Deploying to Vercel
+
+The repository deploys as it is: a static site with no build step. `vercel.json` says so
+(no framework, no install or build command, so the repository root is served) and
+`.vercelignore` leaves the data pipeline, the mock tools, the screenshots and the local
+server out of the upload, so only `index.html`, `src/`, `vendor/` and `data/` are served.
+Either import the Git repository in the Vercel dashboard (no settings to change), or run
+`npx vercel` in this folder for a preview and `npx vercel --prod` for production.
+
 The piece autoplays from the last sunlight (sun +2°) into astronomical night (−18°)
 in about 90 s and then stays in the night, which is meant to be lingered in.
 
@@ -38,6 +47,7 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 | H | hide / show the house |
 | B | hide / show the building bodies |
 | F | fullscreen |
+| I, or "credits" in the controls panel | copyright, license and credits |
 
 ## URL parameters
 
@@ -211,7 +221,9 @@ straight after 14 minutes of that load the machine was back at a clean 70 fps.
 ## Data and credits
 
 - Map data: © [Overture Maps Foundation](https://overturemaps.org) and
-  © OpenStreetMap contributors (ODbL). Elevation: AWS Terrain Tiles (Mapzen / Terrarium;
+  © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL; Overture
+  places under CDLA Permissive 2.0). The files in `data/` are derived from them and stay
+  under those licenses; the MIT license below covers the code only. Elevation: AWS Terrain Tiles (Mapzen / Terrarium;
   sources include USGS 3DEP, SRTM, GMTED, ETOPO1). See `tools/` and
   `tools/DATA_FORMAT.md` for how `data/` is produced.
 - [three.js](https://threejs.org) (MIT).
@@ -219,3 +231,14 @@ straight after 14 minutes of that load the machine was back at a clean 70 fps.
   is a simplified, approximate homage built on its real footprint.
 - Inspiration: Alex Israel's aerial night paintings of Los Angeles; Julius Shulman's 1960
   photograph of the living room at night; David Hockney's LA.
+
+The same credits are shown in the piece itself (press I).
+
+## License
+
+The code is released under the [MIT License](LICENSE). The map data in `data/` and the
+vendored three.js keep their own licenses, as listed above.
+
+---
+
+© 2026 Vincent Bruijn

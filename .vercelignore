@@ -1,0 +1,8 @@
+# Only the site itself is deployed: index.html, src/, vendor/, data/.
+/tools
+/tools-mock
+/docs
+/data-mock
+/data-bmock
+/server.mjs
+/README.md
