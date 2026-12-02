@@ -268,7 +268,8 @@ function frame(now) {
 // Lower the light count if the frame rate suffers (any prefix of lights.bin is a uniform subsample).
 let qAcc = 0, qN = 0, qQuietUntil = 0, qSlow = 0;
 function autoQuality(dt, since) {
-  if (!PARAMS.auto || PARAMS.quality != null || since < 5 || performance.now() < qQuietUntil) return;
+  // (not while the pacer has found the lateness to be none of the renderer's doing: thinning would not help either)
+  if (!PARAMS.auto || PARAMS.quality != null || since < 5 || performance.now() < Math.max(qQuietUntil, pacer.pauseUntil)) return;
   qAcc += dt; qN++;
   if (qAcc < 2.5) return;
   const avg = qAcc / qN; qAcc = 0; qN = 0;

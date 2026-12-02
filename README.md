@@ -200,9 +200,13 @@ Two things make moving lights look fast-slow-fast-slow, and both are handled:
 Measured as displayed (each car's step on screen between the frames actually shown;
 unevenness = standard deviation of the step over its mean, median over the cars in view;
 M2, 2560×1233 at 1×, 70 Hz): at a clean 70 fps, 50 % before → 8 %, the largest step
-3.4× the mean → 1.3×. With the GPU work doubled to stand in for a warm machine: 44 fps
-with 41 % of the frames off the beat and 49 % unevenness before → an even 35 fps, none
-off the beat, 5 %; back at 70 fps and full resolution within 35 s of the load ending.
+3.4× the mean → 1.3×. With the GPU work doubled: 44 fps with 41 % of the frames off
+the beat and 49 % unevenness before → an even 35 fps, none off the beat, 5 %; back at
+70 fps and full resolution within 35 s of the load ending. Right after nine minutes of
+all cores at full load (a genuinely warm, throttled machine): 40 fps, 34 % off the beat,
+82 % before → 30 fps, 19 % off the beat, 34 % — better, not smooth; within a minute it
+had climbed back to 70 fps by itself. While every core stays busy elsewhere nothing
+holds; the pacer then returns to the full rate and stops adapting for a while.
 
 ## Data and credits
 

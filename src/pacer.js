@@ -17,7 +17,12 @@
 //    half of them when warm or busy — so after a while of clean running one level up is
 //    tried again. If that fails it comes straight back down, and the wait before the
 //    next try doubles (30 s, 1 min, 2 min … 10 min), so a machine that really cannot do
-//    better is left in peace.
+//    better is left in peace;
+//  · if not even the bottom of the ladder holds, the lateness is not of the renderer's
+//    making (every core busy elsewhere starves the browser itself, and then no rate is
+//    even — measured: stepping further down only lost frames). Giving up rate or
+//    resolution for nothing is the worst of both, so it goes back to the top and stops
+//    adapting for a while.
 //
 // All of this goes by what is observed. Nothing else predicts what fits: not a
 // back-to-back benchmark (the browser's compositing and the GPU's clock scaling take
@@ -51,7 +56,7 @@ export class Pacer {
     this.iv = []; this.winStart = 0; this.holdUntil = 0; this.strikes = 0;
     this.cleanSince = 0; this.lateSum = 0; this.windows = 0; this.climbWait = CLIMB_AFTER; this.climbedAt = -Infinity;
     this.stats = { missed: 0, fps: 0 };
-    this.key = ''; this.saveAt = Infinity;
+    this.key = ''; this.saveAt = Infinity; this.pauseUntil = 0; this.futile = 0;
     this.level = 0; this.levels = [];
     this.rebuild();
   }
@@ -171,8 +176,17 @@ export class Pacer {
     this.stats.missed = missed;
     this.stats.fps = 1000 * this.iv.length / this.iv.reduce((s, x) => s + x, 0);
     this.iv.length = 0; this.winStart = now;
-    if (!this.enabled || !this.adaptive) return;
+    if (!this.enabled || !this.adaptive || now < this.pauseUntil) return;
 
+    // the bottom of the ladder and still not holding: this is not ours to fix
+    this.futile = this.level === this.levels.length - 1 && missed > MISSED ? this.futile + 1 : 0;
+    if (this.futile >= 4) {
+      this.futile = 0;
+      this.pauseUntil = now + 2 * this.climbWait;
+      this.climbWait = Math.min(this.climbWait * 2, CLIMB_MAX);
+      this.go(0, now); this.saveAt = Infinity;
+      return;
+    }
     if (missed > MISSED) this.strikes++; else this.strikes = 0;
     if ((missed > MISSED_NOW || this.strikes >= 2) && this.level < this.levels.length - 1) {
       // straight back down after a climb: wait twice as long before the next one
