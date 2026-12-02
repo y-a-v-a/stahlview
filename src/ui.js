@@ -63,8 +63,10 @@ export class UI {
       if (a === 'drift') b.textContent = s.drift ? 'on' : 'off';
     }
   }
-  setFps(fps, scale = 1) {
-    if (this.panelOpen) $('fps').textContent = `${Math.round(fps)} fps${scale < 1 ? ` · ${Math.round(scale * 100)}% resolution` : ''}`;
+  // frames drawn per second; the resolution if reduced; the share of frames shown late
+  setFps(fps, scale = 1, late = 0) {
+    if (!this.panelOpen) return;
+    $('fps').textContent = `${Math.round(fps)} fps${scale < 1 ? ` · ${Math.round(scale * 100)}% res` : ''}${late >= 0.03 ? ` · ${Math.round(late * 100)}% late` : ''}`;
   }
   activity() {
     this.lastActivity = performance.now();

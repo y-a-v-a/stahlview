@@ -10,32 +10,38 @@
 //    144 Hz display is driven at a steady 60 or 72 fps);
 //  · the share of frames that miss their refresh is watched, and while it is too high
 //    the renderer steps down a ladder: first a little resolution (85 %), then one more
-//    refresh per frame at full resolution again, and so on down to 30-odd fps. It ends on
-//    the first level that holds: a steady 35 fps is far easier on the eye than 50 with
-//    every third frame late.
+//    refresh per frame at full resolution again, and so on down to 30-odd fps. It rests
+//    on the first level that holds: a steady 35 fps is far easier on the eye than 50
+//    with every third frame late;
+//  · what holds changes — the same machine that makes every refresh when cool can miss
+//    half of them when warm or busy — so after a while of clean running one level up is
+//    tried again. If that fails it comes straight back down, and the wait before the
+//    next try doubles (30 s, 1 min, 2 min … 10 min), so a machine that really cannot do
+//    better is left in peace.
 //
-// The ladder is only ever descended by what is observed: neither a back-to-back
-// benchmark nor EXT_disjoint_timer_query predicts what fits here (the browser's own
-// compositing and the GPU's clock scaling take their share, the timer includes the wait
-// for the display). The level that held is remembered per window size and display, so
-// the next visit starts there. It is tried from the top again after a resize to a
-// smaller window, and a note more than a day old is tested once by going one level up.
+// All of this goes by what is observed. Nothing else predicts what fits: not a
+// back-to-back benchmark (the browser's compositing and the GPU's clock scaling take
+// their share), not EXT_disjoint_timer_query (it includes the wait for the display),
+// not a GL fence (at a relaxed pace the GPU clocks down and finishes later than it could).
+// The level in use is remembered per window size, so the next visit starts there.
 
 const MIN_PERIOD = 11;        // ms: never draw faster than ~90 fps
 const SLOW_ENOUGH = 25;       // ms: the ladder ends with the first period this long (below that, main.js thins the lights)
 const WINDOW = 1200;          // ms of frames per judgement
 const MISSED = 0.2;           // share of late frames that counts as not holding…
 const MISSED_NOW = 0.35;      // …and the share that needs no second look
+const CLEAN = 0.05;           // share of late frames below which a level counts as running clean
 const SETTLE = 1500;          // ms after a change of level before judging again (new render targets)
-const REMEMBER_DAYS = 7;        // a note older than this is ignored…
-const RETRY_DAYS = 1;           // …and one older than this is put to the test: one level up, once
+const CLIMB_AFTER = 30000;    // ms of clean running before one level up is tried; doubles after each failed try…
+const CLIMB_MAX = 600000;     // …up to this
+const REMEMBER_DAYS = 7;
 const STORE = 'stahlview.pacer';
 
 const quantile = (a, q) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
 
 export class Pacer {
   // enabled: pace and adapt at all (otherwise: every refresh, full resolution).
-  // adaptive: step down the ladder when refreshes are missed.
+  // adaptive: move along the ladder by the refreshes that are missed.
   // A level is { k: refreshes per frame, scale: internal resolution }.
   constructor({ enabled = true, adaptive = true, onLevel = () => {} } = {}) {
     this.enabled = enabled; this.adaptive = adaptive; this.onLevel = onLevel;
@@ -43,9 +49,9 @@ export class Pacer {
     this.lastTick = 0; this.lastRender = 0; this.idle = true;
     this.all = []; this.pure = []; this.estAt = 0;
     this.iv = []; this.winStart = 0; this.holdUntil = 0; this.strikes = 0;
+    this.cleanSince = 0; this.lateSum = 0; this.windows = 0; this.climbWait = CLIMB_AFTER; this.climbedAt = -Infinity;
     this.stats = { missed: 0, fps: 0 };
     this.key = ''; this.saveAt = Infinity;
-    this.probeAt = Infinity; this.probeAny = false; this.probes = 0; // see judge()
     this.level = 0; this.levels = [];
     this.rebuild();
   }
@@ -73,17 +79,21 @@ export class Pacer {
     this.level = level;
     this.onLevel(this.current);
     this.hold(now, SETTLE);
+    this.saveAt = now + 8000; // note it once it has held for a while
   }
   // No judging for a while (never shortens a hold already asked for).
-  hold(now, ms) { this.holdUntil = Math.max(this.holdUntil, now + ms); this.iv.length = 0; this.winStart = this.holdUntil; this.strikes = 0; }
+  hold(now, ms) {
+    this.holdUntil = Math.max(this.holdUntil, now + ms);
+    this.iv.length = 0; this.winStart = this.holdUntil; this.strikes = 0; this.cleanSince = 0;
+  }
 
   setEnabled(on) {
     this.enabled = on;
-    if (!on) this.go(0, performance.now()); else if (this.key) this.recall(this.key);
+    if (!on) { this.go(0, performance.now()); this.saveAt = Infinity; } else if (this.key) this.recall(this.key);
     this.hold(performance.now(), SETTLE);
   }
 
-  // Start from the level that held last time for this window (`key` names its size and
+  // Start from the level in use last time for this window (`key` names its size and
   // density). Returns whether there was such a note.
   recall(key) {
     this.key = key;
@@ -93,10 +103,7 @@ export class Pacer {
     // (a note taken on another display rate says nothing about this one)
     if (!note || Date.now() - note.at > REMEMBER_DAYS * 864e5 || Math.abs(note.P - this.P) / this.P > 0.1) return false;
     const i = this.levels.findIndex((l) => l.k === note.k && l.scale === note.scale);
-    if (i > 0) {
-      this.go(i, performance.now());
-      if (Date.now() - note.at > RETRY_DAYS * 864e5) { this.probeAt = performance.now() + 20000; this.probeAny = true; }
-    }
+    if (i > 0) { this.go(i, performance.now()); this.saveAt = Infinity; }
     return i >= 0;
   }
   remember() {
@@ -111,7 +118,7 @@ export class Pacer {
   // The window changed: if it got smaller, more may fit now.
   resized(key, smaller) {
     this.key = key;
-    if (smaller && this.enabled) { this.go(0, performance.now()); this.saveAt = performance.now() + 8000; } else this.recall(key);
+    if (smaller && this.enabled) this.go(0, performance.now()); else this.recall(key);
     this.hold(performance.now(), SETTLE);
   }
 
@@ -165,22 +172,24 @@ export class Pacer {
     this.stats.fps = 1000 * this.iv.length / this.iv.reduce((s, x) => s + x, 0);
     this.iv.length = 0; this.winStart = now;
     if (!this.enabled || !this.adaptive) return;
-    if (now >= this.probeAt && missed <= MISSED) {
-      // A second opinion, one level up (it comes back down if that does not hold): for a
-      // note that is getting old, and — only for the resolution, never for the rate, where
-      // failing shows — a while after stepping down, since one bad moment can cost a level.
-      this.probeAt = Infinity;
-      if (this.level > 0 && (this.probeAny || this.levels[this.level - 1].k === this.current.k)) {
-        this.probeAny = false; this.probes++;
-        this.go(this.level - 1, now); this.saveAt = now + 8000;
-        return;
-      }
-    }
+
     if (missed > MISSED) this.strikes++; else this.strikes = 0;
     if ((missed > MISSED_NOW || this.strikes >= 2) && this.level < this.levels.length - 1) {
+      // straight back down after a climb: wait twice as long before the next one
+      if (now - this.climbedAt < 20000) this.climbWait = Math.min(this.climbWait * 2, CLIMB_MAX);
       this.go(this.level + 1, now);
-      this.saveAt = now + 8000; // note it once it has held for a while
-      if (this.current.scale < 1 && this.probes < 2) this.probeAt = now + 25000;
+      return;
+    }
+    // a level reached by climbing has held for a good while: the next climb need not wait long
+    if (missed <= MISSED && now - this.climbedAt > 60000 && now - this.climbedAt < 60000 + 2 * WINDOW) this.climbWait = CLIMB_AFTER;
+    // running clean below the top (few late frames over the whole wait, no bad stretch
+    // in it): try one level up
+    if (missed > MISSED / 2) { this.cleanSince = 0; return; }
+    if (!this.cleanSince) { this.cleanSince = now; this.lateSum = 0; this.windows = 0; }
+    this.lateSum += missed; this.windows++;
+    if (this.level > 0 && now - this.cleanSince >= this.climbWait) {
+      if (this.lateSum / this.windows <= CLEAN) { this.climbedAt = now; this.go(this.level - 1, now); }
+      else this.cleanSince = 0;
     }
   }
 }

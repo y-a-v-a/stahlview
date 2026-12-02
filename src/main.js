@@ -214,7 +214,7 @@ function frame(now) {
   if (document.hidden) { last = now; fpsN = 0; fpsT = now; pacer.reset(now); return; }
   if (!pacer.tick(now, loadedAt > 0)) return; // not on this refresh (or nothing to draw yet)
   // frames actually drawn per second, refreshed twice a second (shown in the controls panel)
-  if (++fpsN && now - fpsT >= 500) { ui.setFps(fpsN * 1000 / (now - fpsT), renderScale); fpsN = 0; fpsT = now; }
+  if (++fpsN && now - fpsT >= 500) { ui.setFps(fpsN * 1000 / (now - fpsT), renderScale, pacer.stats.missed); fpsN = 0; fpsT = now; }
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
   anim = PARAMS.time != null ? PARAMS.time : anim + dt;
@@ -266,7 +266,7 @@ function frame(now) {
 }
 
 // Lower the light count if the frame rate suffers (any prefix of lights.bin is a uniform subsample).
-let qAcc = 0, qN = 0, qQuietUntil = 0;
+let qAcc = 0, qN = 0, qQuietUntil = 0, qSlow = 0;
 function autoQuality(dt, since) {
   if (!PARAMS.auto || PARAMS.quality != null || since < 5 || performance.now() < qQuietUntil) return;
   qAcc += dt; qN++;
@@ -275,7 +275,11 @@ function autoQuality(dt, since) {
   frameTimes.push(avg);
   // (slow means: clearly slower than the rhythm the pacer is asking for)
   const paced = (pacer.enabled ? pacer.current.k : 1) * pacer.P / 1000;
-  if (avg > Math.max(0.024, 1.3 * paced) && quality > 0.25) {
+  // …and for two periods running: this is the last resort, and it is not taken back
+  const slow = avg > Math.max(0.024, 1.5 * paced);
+  qSlow = slow ? qSlow + 1 : 0;
+  if (qSlow >= 2 && quality > 0.25) {
+    qSlow = 0;
     quality = Math.max(0.25, quality * 0.75);
     lights.setQuality(quality);
     console.info(`[stahlview] frame ${(avg * 1000).toFixed(1)} ms → quality ${quality.toFixed(2)}`);

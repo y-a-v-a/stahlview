@@ -189,10 +189,13 @@ Two things make moving lights look fast-slow-fast-slow, and both are handled:
   sometimes misses it is shown for uneven lengths of time. `src/pacer.js` measures the
   display's refresh period, draws on every k-th refresh, and watches the share of late
   frames: while too many are late it steps down — 85 % of the resolution, then one more
-  refresh per frame at full resolution — and stays on the first level that holds (a
-  2560×1290 window on a 70 Hz display: 46 fps with every other frame late → a steady
-  35 fps). The level is remembered per window size. "Steady" in the controls panel (or
-  `pace=0`) turns it off.
+  refresh per frame at full resolution — and rests on the first level that holds. What
+  holds changes with the machine's temperature and load (the same M2 at 2560×1290 on a
+  70 Hz display made every refresh when cool and half of them when warm: 46 fps with
+  every other frame late → a steady 35 fps), so after 30 s of clean running it tries one
+  level up again, waiting twice as long after each failed try. The level is remembered
+  per window size. The controls panel shows the frame rate and the share of late
+  frames; "steady" there (or `pace=0`) turns the pacing off.
 
 ## Data and credits
 
