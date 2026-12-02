@@ -71,4 +71,27 @@ enum DevTools {
         do { try Renderer.writePNG(try Renderer.image(bgra: out, width: w * z, height: h * z), to: URL(fileURLWithPath: output)); return 0 }
         catch { print("\(error)"); return 1 }
     }
+
+    /// A macOS icon from a square picture: the picture in the system's rounded square, on a
+    /// 1024 px transparent canvas with the standard margin and a soft shadow.
+    static func icon(_ input: String, _ output: String) -> Int32 {
+        guard let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: input) as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(src, 0, nil),
+              let ctx = CGContext(data: nil, width: 1024, height: 1024, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { print("usage: --icon square.png icon.png"); return 1 }
+        let body = CGRect(x: 100, y: 100, width: 824, height: 824)
+        let shape = CGPath(roundedRect: body, cornerWidth: 185.4, cornerHeight: 185.4, transform: nil)
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 24, color: CGColor(gray: 0, alpha: 0.35))
+        ctx.addPath(shape); ctx.setFillColor(CGColor(gray: 0, alpha: 1)); ctx.fillPath()
+        ctx.restoreGState()
+        ctx.addPath(shape); ctx.clip()
+        ctx.interpolationQuality = .high
+        ctx.draw(image, in: body)
+        // a hairline of light on the upper edge
+        ctx.addPath(shape); ctx.setStrokeColor(CGColor(gray: 1, alpha: 0.10)); ctx.setLineWidth(3); ctx.strokePath()
+        guard let out = ctx.makeImage() else { return 1 }
+        do { try Renderer.writePNG(out, to: URL(fileURLWithPath: output)); return 0 } catch { print("\(error)"); return 1 }
+    }
 }

@@ -49,6 +49,12 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 | F | fullscreen |
 | I, or "credits" in the controls panel | copyright, license and credits |
 
+## Native macOS app
+
+`native/` holds the same piece rebuilt in Swift and Metal as a macOS app that runs full
+screen: `cd native && swift run -c release StahlView`, or `native/scripts/build-app.sh` for
+a `Stahl View.app`. See [native/README.md](native/README.md).
+
 ## URL parameters
 
 | param | meaning |

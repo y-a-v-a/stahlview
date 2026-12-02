@@ -4,6 +4,7 @@ import Foundation
 let argv = CommandLine.arguments
 if argv.count >= 4, argv[1] == "--compare" { exit(DevTools.compare(argv[2], argv[3])) }
 if argv.count >= 5, argv[1] == "--crop" { exit(DevTools.crop(argv[2], argv[3], argv[4], zoom: argv.count >= 7 && argv[5] == "--zoom" ? Int(argv[6]) ?? 1 : 1)) }
+if argv.count >= 4, argv[1] == "--icon" { exit(DevTools.icon(argv[2], argv[3])) }
 
 let arguments = Arguments()
 if let path = arguments.snapshot {
