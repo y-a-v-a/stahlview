@@ -197,6 +197,13 @@ Two things make moving lights look fast-slow-fast-slow, and both are handled:
   per window size. The controls panel shows the frame rate and the share of late
   frames; "steady" there (or `pace=0`) turns the pacing off.
 
+Measured as displayed (each car's step on screen between the frames actually shown;
+unevenness = standard deviation of the step over its mean, median over the cars in view;
+M2, 2560×1233 at 1×, 70 Hz): at a clean 70 fps, 50 % before → 8 %, the largest step
+3.4× the mean → 1.3×. With the GPU work doubled to stand in for a warm machine: 44 fps
+with 41 % of the frames off the beat and 49 % unevenness before → an even 35 fps, none
+off the beat, 5 %; back at 70 fps and full resolution within 35 s of the load ending.
+
 ## Data and credits
 
 - Map data: © [Overture Maps Foundation](https://overturemaps.org) and
