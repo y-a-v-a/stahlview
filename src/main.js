@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { PARAMS } from './params.js';
-import { U, lightCommonUniforms } from './glsl.js';
+import { U, CLOCK_BLOCK, lightCommonUniforms } from './glsl.js';
 import { loadData, Terrain, decodeLights, decodePaths, decodeBuildings } from './data.js';
 import { createBuildings, makeRelocator } from './buildings.js';
 import { Timeline, applySky, clockString, clockMinutesForElevation, sunElevationAt } from './timeline.js';
@@ -15,6 +15,7 @@ import { createHouse } from './house.js';
 import { Post, OVERLAY_LAYER } from './post.js';
 import { LookControls, sway } from './controls.js';
 import { UI } from './ui.js';
+import { Pacer } from './pacer.js';
 
 const D2R = Math.PI / 180;
 const C = CONFIG.camera;
@@ -58,6 +59,10 @@ function act(name, value) {
   }
   if (name === 'replay') { timeline.t = 0; timeline.playing = true; }
   if (name === 'drift') controls.drift = !controls.drift;
+  if (name === 'steady') {
+    pacer.setEnabled(!pacer.enabled);
+    try { localStorage.setItem(STEADY, pacer.enabled ? '1' : '0'); } catch { /* no storage */ }
+  }
   if (name === 'house' && house) house.visible = !house.visible;
   if (name === 'buildings' && buildings) buildings.visible = !buildings.visible;
   if (name === 'speed') timeline.speed = SPEEDS[+value] ?? 1;
@@ -80,21 +85,48 @@ controls.drift = PARAMS.drift;
 let post, house, buildings, lights, traffic, aircraft, stars, sky, meta, quality = 1;
 let dpr = 1;
 let bufW = 1, bufH = 1;
+let renderScale = 1; // internal resolution relative to the display's, lowered by the pacer when it must
 
-function resize() {
-  dpr = PARAMS.dpr ?? Math.min(window.devicePixelRatio || 1, 2);
+const displayDpr = () => PARAMS.dpr ?? Math.min(window.devicePixelRatio || 1, 2);
+// the sprites go to the cheaper un-multisampled pass where the pixels are fine enough to hide it
+const splitByDefault = () => PARAMS.split ?? displayDpr() >= 2;
+
+// Steady frames first: see pacer.js. A level is { k (refreshes per frame), scale }.
+const STEADY = 'stahlview.steady';
+const stored = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const sizeKey = () => `${window.innerWidth}x${window.innerHeight}@${displayDpr()}`;
+const pacer = new Pacer({
+  enabled: PARAMS.pace && stored(STEADY) !== '0', adaptive: PARAMS.auto,
+  onLevel: (level) => {
+    renderScale = level.scale;
+    resize(false);
+    qAcc = 0; qN = 0; qQuietUntil = performance.now() + 3000; // the switch itself stalls a few frames
+    console.info(`[stahlview] ${(1000 / (level.k * pacer.P)).toFixed(0)} fps at ${Math.round(level.scale * 100)}% resolution`);
+  },
+});
+let pacedArea = 0;
+
+function resize(byUser = true) {
+  if (byUser) { // the frame costs something else now
+    const area = window.innerWidth * window.innerHeight, smaller = area < 0.85 * pacedArea;
+    if (smaller || area > pacedArea) pacedArea = area;
+    pacer.resized(sizeKey(), smaller);
+  }
+  dpr = displayDpr() * renderScale;
   renderer.setPixelRatio(dpr);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   bufW = Math.floor(window.innerWidth * dpr); bufH = Math.floor(window.innerHeight * dpr);
   camera.aspect = houseCam.aspect = window.innerWidth / window.innerHeight;
   post?.setSize(bufW, bufH);
   U.uRes.value.set(bufW, bufH);
-  U.uDpr.value = dpr;
+  // below the display's own resolution the smallest sprites keep their 1× size in
+  // buffer pixels (a little softer on screen) rather than shrink into aliasing
+  U.uDpr.value = Math.max(1, dpr);
   const lu = lightCommonUniforms();
-  lu.uMinSigma.value = CONFIG.lights.minSigmaPx * dpr;
+  lu.uMinSigma.value = CONFIG.lights.minSigmaPx * Math.max(1, dpr);
   lu.uShimmer.value = CONFIG.twinkle.shimmerPx;
 }
-window.addEventListener('resize', resize);
+window.addEventListener('resize', () => resize());
 
 function pickQuality() {
   if (PARAMS.quality != null) return PARAMS.quality;
@@ -103,8 +135,8 @@ function pickQuality() {
 }
 
 async function init() {
-  resize();
-  post = new Post(renderer, { msaa: PARAMS.msaa, bloom: PARAMS.bloom, split: PARAMS.split ?? dpr >= 2 });
+  resize(false);
+  post = new Post(renderer, { msaa: PARAMS.msaa, bloom: PARAMS.bloom, split: splitByDefault() });
   post.setSize(bufW, bufH);
   if (!PARAMS.grain) post.composite.uniforms.uGrain.value = 0;
   let data;
@@ -158,6 +190,11 @@ async function init() {
   ui.setProgress(1);
   ui.loaded();
   loadedAt = performance.now();
+  // start where it held last time; judge the frames only once the page has warmed up
+  // (the first seconds after loading run slow whatever the level — with a level known
+  // to hold there is no hurry at all)
+  pacedArea = window.innerWidth * window.innerHeight;
+  pacer.hold(loadedAt, pacer.recall(sizeKey()) ? 12000 : 5000);
   window.__stats = { lights: L.n, cars: traffic?.count ?? 0, paths: paths.length, buildings: buildings?.userData ?? null, relocated: relocate?.count() ?? 0 };
   console.info('[stahlview]', window.__stats);
 }
@@ -174,12 +211,12 @@ let running = true;
 function frame(now) {
   if (!running) return;
   requestAnimationFrame(frame);
-  if (document.hidden) { last = now; fpsN = 0; fpsT = now; return; }
-  // frames actually presented per second, refreshed twice a second (shown in the controls panel)
-  if (++fpsN && now - fpsT >= 500) { ui.setFps(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now; }
+  if (document.hidden) { last = now; fpsN = 0; fpsT = now; pacer.reset(now); return; }
+  if (!pacer.tick(now, loadedAt > 0)) return; // not on this refresh (or nothing to draw yet)
+  // frames actually drawn per second, refreshed twice a second (shown in the controls panel)
+  if (++fpsN && now - fpsT >= 500) { ui.setFps(fpsN * 1000 / (now - fpsT), renderScale); fpsN = 0; fpsT = now; }
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
-  if (!loadedAt) return;
   anim = PARAMS.time != null ? PARAMS.time : anim + dt;
   const since = (now - loadedAt) / 1000;
 
@@ -189,6 +226,8 @@ function frame(now) {
   // Shaders get the clock wrapped to an hour so float32 phases stay precise; the wrap
   // is a single invisible re-shuffle of twinkle phases and car positions per hour.
   U.uTime.value = anim % 3600;
+  U.uClockBlock.value = Math.floor(U.uTime.value / CLOCK_BLOCK);
+  U.uClockRem.value = U.uTime.value % CLOCK_BLOCK;
 
   controls.update(dt);
   const s = PARAMS.sway ? sway(anim, C.sway) : { x: 0, y: 0, z: 0, h: 0, p: 0 };
@@ -210,12 +249,12 @@ function frame(now) {
   aircraft?.update(anim);
   house.updateEye(camera.position, camera.fov);
 
-  post.renderScene(world, camera);
   const fade = Math.min(1, since / 3.0);
+  post.renderScene(world, camera);
   post.render(anim, fade * fade * (3 - 2 * fade));
   ui.update(timeline.t, clockString(el), since);
   ui.setState({
-    drift: controls.drift, play: timeline.playing && timeline.t < 1,
+    drift: controls.drift, steady: pacer.enabled, play: timeline.playing && timeline.t < 1,
     house: house.visible, buildings: buildings?.visible ?? false,
     speed: SPEEDS.indexOf(timeline.speed),
   });
@@ -227,14 +266,16 @@ function frame(now) {
 }
 
 // Lower the light count if the frame rate suffers (any prefix of lights.bin is a uniform subsample).
-let qAcc = 0, qN = 0;
+let qAcc = 0, qN = 0, qQuietUntil = 0;
 function autoQuality(dt, since) {
-  if (!PARAMS.auto || PARAMS.quality != null || since < 5) return;
+  if (!PARAMS.auto || PARAMS.quality != null || since < 5 || performance.now() < qQuietUntil) return;
   qAcc += dt; qN++;
   if (qAcc < 2.5) return;
   const avg = qAcc / qN; qAcc = 0; qN = 0;
   frameTimes.push(avg);
-  if (avg > 0.024 && quality > 0.25) {
+  // (slow means: clearly slower than the rhythm the pacer is asking for)
+  const paced = (pacer.enabled ? pacer.current.k : 1) * pacer.P / 1000;
+  if (avg > Math.max(0.024, 1.3 * paced) && quality > 0.25) {
     quality = Math.max(0.25, quality * 0.75);
     lights.setQuality(quality);
     console.info(`[stahlview] frame ${(avg * 1000).toFixed(1)} ms → quality ${quality.toFixed(2)}`);
@@ -272,7 +313,7 @@ document.addEventListener('visibilitychange', () => { last = performance.now(); 
 
 window.__app = {
   timeline, controls, U, renderer, world, camera,
-  get quality() { return quality; }, get post() { return post; },
+  get quality() { return quality; }, get post() { return post; }, pacer,
   get parts() { return { sky, stars, lights, traffic, aircraft, buildings, house }; },
 };
 init().catch((err) => { console.error(err); ui.message('Something went wrong.'); });

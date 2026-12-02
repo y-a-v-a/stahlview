@@ -4,8 +4,15 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 
 const v3 = () => new THREE.Vector3();
+export const CLOCK_BLOCK = 64; // s
+
 export const U = {
   uTime: { value: 0 },          // animation clock (s)
+  // The same clock as whole blocks of CLOCK_BLOCK seconds plus the remainder, for things
+  // that travel: a float32 holds an hour only to 0.24 ms, which is millimetres of jitter
+  // per frame on a moving car. Phases accumulated over the whole blocks are kept in
+  // exact integer arithmetic (see traffic.js).
+  uClockBlock: { value: 0 }, uClockRem: { value: 0 },
   uSunEl: { value: 2 },         // sun elevation (deg)
   uSunDir: { value: v3() },
   uMoonDir: { value: v3() },

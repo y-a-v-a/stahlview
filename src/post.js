@@ -124,6 +124,7 @@ export class Post {
     this.scene.add(this.quad);
     const rtOpts = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
     split = split && msaa > 0; // without MSAA there is nothing to gain: one pass, one target
+    this.split = split;
     // pass 1 (or the only one): multisampled. When split, its depth is resolved too…
     this.depth = split ? new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) : null;
     this.hdr = new THREE.WebGLRenderTarget(4, 4, { ...rtOpts, depthBuffer: true, depthTexture: this.depth, samples: msaa });
@@ -222,5 +223,6 @@ export class Post {
 
   dispose() {
     this.hdr.dispose(); this.lit.dispose(); this.depth?.dispose(); this.mips.forEach((m) => m.dispose()); this.ups.forEach((m) => m.dispose());
+    for (const m of [this.down, this.up, this.composite, this.backdrop.material]) m.dispose();
   }
 }

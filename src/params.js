@@ -16,7 +16,8 @@ export const PARAMS = Object.freeze({
   ui: bool('ui', true),
   house: bool('house', true),
   quality: q.has('quality') ? Math.min(1, Math.max(0.02, num('quality', 1))) : null,
-  auto: bool('auto', true),       // automatic quality reduction on slow frames
+  auto: bool('auto', true),       // step down in rate / detail when refreshes are missed, and thin the lights on slow frames
+  pace: bool('pace', true),       // even frame pacing (pacer.js); 0 = draw on every display refresh at full detail
   msaa: num('msaa', 4),
   split: q.has('split') ? bool('split', true) : null, // draw the light sprites in a second, un-multisampled pass
   dpr: num('dpr', null),

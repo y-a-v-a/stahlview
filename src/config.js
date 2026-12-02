@@ -164,7 +164,11 @@ export const CONFIG = {
       { density: 6, speed: [8, 13], lanes: 1 },   // secondary
     ],
     headGain: 3.2, tailGain: 1.8, sigma: 1.2,
-    jam: 0.72,           // 0..1 strength of the traffic-wave clumping
+    jam: 0.72,           // 0..1 strength of the traffic-wave clumping (halved off the motorways); must stay < 1
+    waveLength: [1800, 4200], // m: spacing of the traffic waves, chosen per path and direction
+    waveSpeed: 5,        // m/s: the waves drift backwards through the traffic
+    waveMinPath: 600,    // m: shorter paths carry no wave
+    endFade: 60,         // m over which cars fade in and out at the ends of a path
     maxCars: 180000,
   },
 

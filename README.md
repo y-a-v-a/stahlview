@@ -30,7 +30,7 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 | drag | look around (with inertia) |
 | wheel / pinch | zoom (FOV 55° … 9°) — telephoto into downtown or down an avenue |
 | hairline at the bottom | scrub through dusk (appears on mouse move) |
-| C, or the ≡ at the bottom left | controls panel: drift, play / pause, replay, sunset speed, layers, frame rate, fullscreen |
+| C, or the ≡ at the bottom left | controls panel: drift, play / pause, replay, sunset speed, layers, frame rate and steady pacing, fullscreen |
 | D | drift: the view pans and zooms very slowly on its own; drag or zoom at any time, it resumes a few seconds after you let go |
 | space | play / pause the sunset |
 | R | replay from sunset |
@@ -54,7 +54,8 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 | `house=0` | hide the house |
 | `data=dir` | data directory (default `data`; `data-mock` for the generated mock) |
 | `quality=0..1` | fraction of lights drawn (prefix subsample, brightness compensated) |
-| `auto=0` | disable automatic quality reduction on slow frames |
+| `auto=0` | don't step down in frame rate, resolution or light count when frames are late |
+| `pace=0` | draw on every display refresh at full resolution (no frame pacing; see Performance) |
 | `time=s` | freeze the animation clock (twinkle, traffic, aircraft) — for reproducible screenshots |
 | `msaa=0/4/8`, `dpr=1..2`, `bloom=0`, `grain=0`, `sway=0` | rendering knobs |
 | `split=0/1` | draw the light sprites in a second, un-multisampled pass (default: on when the device pixel ratio is ≥ 2; see Performance) |
@@ -83,11 +84,14 @@ src/buildings.js    building bodies from buildings.bin: dark extruded volumes in
 src/lights.js       the city: point sprites in view-sector bins, switch-on choreography,
                     twinkle, palette; light density map and azimuth glow profile
 src/sectors.js      bearing × distance bins as seen from the house, for frustum culling
-src/traffic.js      cars moving along paths.bin, positioned in the vertex shader
+src/traffic.js      cars moving along paths.bin, positioned in the vertex shader (smooth
+                    closed-form motion: traffic waves, C¹ paths, an exact clock)
 src/aircraft.js     LAX arrivals on the 3° glideslope (+ one departure)
 src/house.js        the living-room corner: steel, glass sheen, polished floor, pool
 src/post.js         the scene passes (MSAA solids, optional sprite overlay pass), then
                     HDR → 7-mip bloom → filmic tone map, vignette, grain, dither
+src/pacer.js        frame pacing: an even frame rate the renderer can hold, found by watching
+                    for missed display refreshes
 src/controls.js     drag / zoom / idle sway / drift
 src/ui.js           title, clock, scrubber, keys, controls panel, cursor hiding
 vendor/three/       three.js r187 (three.module.js + three.core.js), MIT
@@ -140,8 +144,8 @@ tools-mock/         `npm run mock` writes plausible fake data to data-mock/;
 
 Designed for laptop GPUs: ~714k static lights + ~150k cars, each a 3–20 px point
 sprite with all animation in the vertex shader; no per-frame CPU loops over lights
-(only ~80 stars and ~45 aircraft lights are updated on the CPU). If the average frame
-time exceeds 24 ms the light count is reduced (any prefix of `lights.bin` is a uniform
+(only ~80 stars and ~45 aircraft lights are updated on the CPU). If frames run clearly
+slower than the paced rate (and over 24 ms) the light count is reduced (any prefix of `lights.bin` is a uniform
 subsample, brightness-compensated). Small touch devices start at `quality=0.5`.
 Device pixel ratio is capped at 2. Rendering pauses in hidden tabs.
 
@@ -167,6 +171,28 @@ being blended into the 4× multisampled half-float target. What keeps that cheap
 
 Measured on an Apple M2, night view, full window (frame time on the GPU):
 1440×693 at 1×: 10.5 → 7.2 ms (`split=1`: 4.9 ms); 2880×1386 at 2×: 22.5 → 10.9 ms.
+
+### Smooth motion
+
+Two things make moving lights look fast-slow-fast-slow, and both are handled:
+
+- **Where a car is.** A car's position is a closed form of the clock, and every step of
+  it is kept smooth and precise in float32 (`src/traffic.js`): phases stay fractions of
+  a cycle (a sine of a large argument moves in steps — that alone used to jolt half the
+  cars by more than half a metre per frame); what accumulates over the hour is carried in
+  wrapping integer arithmetic; traffic waves come in whole numbers per path, so no car is
+  pushed past the end of its road and parked there; paths are followed as C¹ curves in
+  3D, so the heading and the lane offset never snap at a vertex; cars fade in and out at
+  the ends of a path. Frame-to-frame jolt of the median car: 0.7 m → 0.8 cm (the float32
+  floor of a 45 km wide scene).
+- **When a frame is shown.** A frame that sometimes makes the next display refresh and
+  sometimes misses it is shown for uneven lengths of time. `src/pacer.js` measures the
+  display's refresh period, draws on every k-th refresh, and watches the share of late
+  frames: while too many are late it steps down — 85 % of the resolution, then one more
+  refresh per frame at full resolution — and stays on the first level that holds (a
+  2560×1290 window on a 70 Hz display: 46 fps with every other frame late → a steady
+  35 fps). The level is remembered per window size. "Steady" in the controls panel (or
+  `pace=0`) turns it off.
 
 ## Data and credits
 

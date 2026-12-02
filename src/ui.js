@@ -63,7 +63,9 @@ export class UI {
       if (a === 'drift') b.textContent = s.drift ? 'on' : 'off';
     }
   }
-  setFps(fps) { if (this.panelOpen) $('fps').textContent = `${Math.round(fps)} fps`; }
+  setFps(fps, scale = 1) {
+    if (this.panelOpen) $('fps').textContent = `${Math.round(fps)} fps${scale < 1 ? ` · ${Math.round(scale * 100)}% resolution` : ''}`;
+  }
   activity() {
     this.lastActivity = performance.now();
     document.body.classList.remove('idle');
