@@ -7,8 +7,22 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { U, SKY, NOISE } from './glsl.js';
+import { OVERLAY_LAYER } from './post.js';
 
 export const HOUSE_HEADING = CONFIG.house.heading;
+
+// The house is drawn in the same pass as the world (a second pass would force the
+// multisampled HDR target to be stored and reloaded mid-frame), with its own tight
+// near/far projection and its depth squeezed into the front tenth of the depth range,
+// in front of anything the world camera can draw (world near = 2 m → depth ≥ 0.1 only
+// beyond 2.2 m). Drawn first, it also masks the sky, terrain and lights behind it.
+const HOUSE_CLIP = /* glsl */ `
+  uniform mat4 uHouseProj;
+  vec4 houseClip(vec4 mv) {
+    vec4 c = uHouseProj * mv;
+    c.z = (c.z + c.w) * 0.1 - c.w;
+    return c;
+  }`;
 
 const MAT = { steel: 0, floor: 1, deck: 2, wall: 3, frame: 4, terrace: 5 };
 
@@ -28,7 +42,7 @@ function mergeBoxes(boxes) {
   return geo;
 }
 
-export function createHouse() {
+export function createHouse(houseProjection) {
   const H = CONFIG.house;
   const G = H.glassDistance;           // glass plane at z = −G
   const CX = H.cornerOffset;           // west glass plane at x = CX
@@ -101,11 +115,13 @@ export function createHouse() {
     uG: { value: G }, uCX: { value: CX }, uXL: { value: XL }, uYD: { value: yD }, uYF: { value: yF },
     uZFront: { value: zFront }, uXSide: { value: xSide },
     uFov: { value: 38 },
+    uHouseProj: { value: houseProjection },
   };
 
   const mat = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: /* glsl */ `
+      ${HOUSE_CLIP}
       attribute float aMat;
       varying vec3 vLocal, vNormalL, vWorld;
       varying float vMat;
@@ -113,7 +129,7 @@ export function createHouse() {
         vLocal = position; vNormalL = normal; vMat = aMat;
         vec4 w = modelMatrix * vec4(position, 1.0);
         vWorld = w.xyz;
-        gl_Position = projectionMatrix * viewMatrix * w;
+        gl_Position = houseClip(viewMatrix * w);
       }`,
     fragmentShader: /* glsl */ `
       ${NOISE}
@@ -173,6 +189,7 @@ export function createHouse() {
   mat.extensions = { derivatives: true };
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
+  mesh.renderOrder = -200;             // first: everything behind it fails the depth test
 
   // Glass: almost nothing — a faint fresnel sheen and ~6 % loss in transmission.
   const glassGeo = new THREE.BufferGeometry();
@@ -185,8 +202,9 @@ export function createHouse() {
   const glassMat = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: /* glsl */ `
+      ${HOUSE_CLIP}
       varying vec3 vLocal;
-      void main() { vLocal = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      void main() { vLocal = position; gl_Position = houseClip(modelViewMatrix * vec4(position, 1.0)); }`,
     fragmentShader: /* glsl */ `
       ${NOISE}
       uniform vec3 uEyeLocal, uZenith, uHorizon, uPollution;
@@ -211,7 +229,8 @@ export function createHouse() {
   });
   const glass = new THREE.Mesh(glassGeo, glassMat);
   glass.frustumCulled = false;
-  glass.renderOrder = 5;
+  glass.renderOrder = 20;              // last: over the city lights seen through it
+  glass.layers.set(OVERLAY_LAYER);
 
   // The pool outside the west glass: still, dark water mirroring the afterglow.
   const poolPos = [];
@@ -222,8 +241,9 @@ export function createHouse() {
   const poolMat = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: /* glsl */ `
+      ${HOUSE_CLIP}
       varying vec3 vWorld, vLocal;
-      void main() { vLocal = position; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      void main() { vLocal = position; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = houseClip(viewMatrix * w); }`,
     fragmentShader: /* glsl */ `
       ${NOISE}
       ${SKY}
@@ -244,6 +264,7 @@ export function createHouse() {
   });
   const pool = new THREE.Mesh(poolGeo, poolMat);
   pool.frustumCulled = false;
+  pool.renderOrder = -200;
 
   const group = new THREE.Group();
   group.add(mesh, glass, pool);

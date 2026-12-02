@@ -176,8 +176,9 @@ void main() {
   } else {
     g = exp(-0.5 * dot(p, p) * is2);
   }
-  g -= 0.011;                                                 // zero at the sprite edge
-  if (g <= 0.0) discard;
+  // zero at the sprite edge. Clamped, not discarded: adding black is the same picture,
+  // and a discard makes every sprite fragment far more expensive in a multisampled target.
+  g = max(g - 0.011, 0.0);
   gl_FragColor = vec4(vColor * g, 1.0);
 }
 `;

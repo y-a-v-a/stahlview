@@ -25,6 +25,16 @@ export const CONFIG = {
     fovMin: 9, fovMax: 55,
     near: 2, far: 260000,
     sway: 0.035,         // m of idle positional sway
+    // drift mode (D): the view wanders slowly on its own. [centre, amplitude] in deg for
+    // heading and pitch, [tightest, widest] for the fov; speeds are upper limits.
+    drift: {
+      heading: [178, 62], pitch: [-5.5, 3.2], fov: [13, 44],
+      panSpeed: 0.011,   // of the vertical fov per second (≈ 90 s to cross the frame's height)
+      zoomSpeed: 0.012,  // fraction of the fov per second
+      pull: 0.04,        // 1/s, how eagerly the view closes on its wandering target
+      inertia: 3.5,      // s, low-pass on the drift velocity
+      hold: 4,           // s of rest after the user lets go
+    },
   },
 
   earth: { radius: 6371000, refraction: 0.13 },

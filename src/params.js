@@ -7,6 +7,9 @@ export const PARAMS = Object.freeze({
   data: (q.get('data') || 'data').replace(/\/+$/, ''),
   t: q.has('t') ? Math.min(1, Math.max(0, num('t', 0))) : null,
   paused: bool('paused', false),
+  speed: num('speed', null),       // sunset speed, 1 = the 90 s default; "real" = the true pace
+  speedReal: q.get('speed') === 'real',
+  drift: bool('drift', false),     // slow automatic pan and zoom
   heading: num('heading', null),
   pitch: num('pitch', null),
   fov: num('fov', null),
@@ -15,6 +18,7 @@ export const PARAMS = Object.freeze({
   quality: q.has('quality') ? Math.min(1, Math.max(0.02, num('quality', 1))) : null,
   auto: bool('auto', true),       // automatic quality reduction on slow frames
   msaa: num('msaa', 4),
+  split: q.has('split') ? bool('split', true) : null, // draw the light sprites in a second, un-multisampled pass
   dpr: num('dpr', null),
   lights: bool('lights', true),
   buildings: bool('buildings', true),

@@ -5,14 +5,14 @@ import { PARAMS } from './params.js';
 import { U, lightCommonUniforms } from './glsl.js';
 import { loadData, Terrain, decodeLights, decodePaths, decodeBuildings } from './data.js';
 import { createBuildings, makeRelocator } from './buildings.js';
-import { Timeline, applySky, clockString } from './timeline.js';
+import { Timeline, applySky, clockString, clockMinutesForElevation, sunElevationAt } from './timeline.js';
 import { createSky, createStars } from './sky.js';
 import { createTerrain, groundUniforms } from './terrain.js';
 import { createLights, lightDensity } from './lights.js';
 import { createTraffic } from './traffic.js';
 import { createAircraft } from './aircraft.js';
 import { createHouse } from './house.js';
-import { Post } from './post.js';
+import { Post, OVERLAY_LAYER } from './post.js';
 import { LookControls, sway } from './controls.js';
 import { UI } from './ui.js';
 
@@ -33,23 +33,49 @@ const ui = new UI({
     else { scrubState.active = false; timeline.playing = scrubState.wasPlaying; }
   },
   onKey: (k) => {
-    if (k === ' ') timeline.playing = !timeline.playing;
-    if (k === 'r') { timeline.t = 0; timeline.playing = true; }
-    if (k === 'h' && house) house.visible = !house.visible;
-    if (k === 'b' && buildings) buildings.visible = !buildings.visible;
+    if (k === ' ') act('play');
+    if (k === 'r') act('replay');
+    if (k === 'd') act('drift');
+    if (k === 'h') act('house');
+    if (k === 'b') act('buildings');
+    if (k === '-' || k === '_') act('slower');
+    if (k === '=' || k === '+') act('faster');
   },
+  onAction: (name, value) => act(name, value),
 });
 const scrubState = { active: false, wasPlaying: true };
-const timeline = new Timeline(PARAMS.t ?? 0, PARAMS.paused);
+// sunset speeds offered in the panel; 1 is the 90 s piece, REAL the pace of the real dusk
+const REAL = CONFIG.timeline.duration / (60 * (clockMinutesForElevation(sunElevationAt(1)) - clockMinutesForElevation(sunElevationAt(0))));
+const SPEEDS = [REAL, 0.25, 0.5, 1, 2, 4];
+const timeline = new Timeline(PARAMS.t ?? 0, PARAMS.paused,
+  PARAMS.speedReal ? REAL : Math.min(8, Math.max(REAL, PARAMS.speed ?? 1)));
+
+// everything the keys and the controls panel can do
+function act(name, value) {
+  if (name === 'play') {
+    if (timeline.t >= 1 && !timeline.playing) timeline.t = 0;
+    timeline.playing = !timeline.playing;
+  }
+  if (name === 'replay') { timeline.t = 0; timeline.playing = true; }
+  if (name === 'drift') controls.drift = !controls.drift;
+  if (name === 'house' && house) house.visible = !house.visible;
+  if (name === 'buildings' && buildings) buildings.visible = !buildings.visible;
+  if (name === 'speed') timeline.speed = SPEEDS[+value] ?? 1;
+  if (name === 'slower' || name === 'faster') {
+    let i = SPEEDS.reduce((b, s, j) => (Math.abs(Math.log(s / timeline.speed)) < Math.abs(Math.log(SPEEDS[b] / timeline.speed)) ? j : b), 0);
+    i = Math.min(SPEEDS.length - 1, Math.max(0, i + (name === 'faster' ? 1 : -1)));
+    timeline.speed = SPEEDS[i];
+  }
+}
 
 const world = new THREE.Scene();
-const houseScene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(PARAMS.fov ?? C.fov, 1, C.near, C.far);
 camera.rotation.order = 'YXZ';
+// only its projection is used: the house is drawn in the world pass with a tighter near/far (see house.js)
 const houseCam = new THREE.PerspectiveCamera(camera.fov, 1, 0.03, 200);
-houseCam.rotation.order = 'YXZ';
 const controls = new LookControls(canvas, { heading: PARAMS.heading ?? C.heading, pitch: PARAMS.pitch ?? C.pitch, fov: PARAMS.fov ?? C.fov });
 controls.onActivity = () => ui.activity();
+controls.drift = PARAMS.drift;
 
 let post, house, buildings, lights, traffic, aircraft, stars, sky, meta, quality = 1;
 let dpr = 1;
@@ -78,7 +104,7 @@ function pickQuality() {
 
 async function init() {
   resize();
-  post = new Post(renderer, { msaa: PARAMS.msaa, bloom: PARAMS.bloom });
+  post = new Post(renderer, { msaa: PARAMS.msaa, bloom: PARAMS.bloom, split: PARAMS.split ?? dpr >= 2 });
   post.setSize(bufW, bufH);
   if (!PARAMS.grain) post.composite.uniforms.uGrain.value = 0;
   let data;
@@ -117,12 +143,16 @@ async function init() {
   lights.setQuality(quality);
   if (PARAMS.traffic) { traffic = createTraffic(paths, terrain, quality < 1 ? 0.6 : 1); world.add(traffic); }
   if (PARAMS.aircraft) { aircraft = createAircraft(meta, terrain); world.add(aircraft); }
-  house = createHouse();
+  house = createHouse(houseCam.projectionMatrix);
   house.position.copy(camBase);
   house.visible = PARAMS.house;
-  houseScene.add(house);
+  world.add(house);
   // dip of the apparent horizon from the eye (with refraction)
   U.uDip.value = Math.sqrt(2 * eyeY * U.uCurv.value);
+
+  // the sprites are drawn in the overlay pass (see post.js); the glass puts itself there
+  for (const o of [stars, lights, traffic, aircraft]) o?.traverse((c) => c.layers.set(OVERLAY_LAYER));
+  world.add(post.backdrop);
 
   if (PARAMS.debug) setupLabels();
   ui.setProgress(1);
@@ -136,6 +166,7 @@ const camBase = new THREE.Vector3(0, 240, 0);
 let loadedAt = 0;
 let last = performance.now();
 let anim = 0;
+let fpsN = 0, fpsT = last;
 let frames = 0;
 const frameTimes = [];
 let running = true;
@@ -143,7 +174,9 @@ let running = true;
 function frame(now) {
   if (!running) return;
   requestAnimationFrame(frame);
-  if (document.hidden) { last = now; return; }
+  if (document.hidden) { last = now; fpsN = 0; fpsT = now; return; }
+  // frames actually presented per second, refreshed twice a second (shown in the controls panel)
+  if (++fpsN && now - fpsT >= 500) { ui.setFps(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now; }
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
   if (!loadedAt) return;
@@ -165,8 +198,7 @@ function frame(now) {
   camera.fov = controls.fov;
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
-  houseCam.position.copy(camera.position); houseCam.quaternion.copy(camera.quaternion);
-  houseCam.fov = camera.fov; houseCam.updateProjectionMatrix(); houseCam.updateMatrixWorld();
+  houseCam.fov = camera.fov; houseCam.updateProjectionMatrix();
   U.uCamPos.value.copy(camera.position);
   U.uFocal.value = (bufH / 2) / Math.tan((camera.fov * D2R) / 2);
   // near-light dab size: defined at 1080 px of height, grows gently when zooming in
@@ -178,16 +210,15 @@ function frame(now) {
   aircraft?.update(anim);
   house.updateEye(camera.position, camera.fov);
 
-  renderer.setRenderTarget(post.hdr);
-  renderer.clear(true, true, false);
-  renderer.render(world, camera);
-  if (house.visible) {
-    renderer.clearDepth();
-    renderer.render(houseScene, houseCam);
-  }
+  post.renderScene(world, camera);
   const fade = Math.min(1, since / 3.0);
   post.render(anim, fade * fade * (3 - 2 * fade));
   ui.update(timeline.t, clockString(el), since);
+  ui.setState({
+    drift: controls.drift, play: timeline.playing && timeline.t < 1,
+    house: house.visible, buildings: buildings?.visible ?? false,
+    speed: SPEEDS.indexOf(timeline.speed),
+  });
   if (PARAMS.debug) updateLabels();
 
   frames++;
@@ -239,6 +270,10 @@ canvas.addEventListener('webglcontextlost', (e) => {
 canvas.addEventListener('webglcontextrestored', () => location.reload(), false);
 document.addEventListener('visibilitychange', () => { last = performance.now(); });
 
-window.__app = { timeline, controls, U, get quality() { return quality; } };
+window.__app = {
+  timeline, controls, U, renderer, world, camera,
+  get quality() { return quality; }, get post() { return post; },
+  get parts() { return { sky, stars, lights, traffic, aircraft, buildings, house }; },
+};
 init().catch((err) => { console.error(err); ui.message('Something went wrong.'); });
 requestAnimationFrame(frame);

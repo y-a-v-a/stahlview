@@ -93,9 +93,9 @@ export function venusDirection(el, out) {
 
 // Playback state.
 export class Timeline {
-  constructor(t0 = 0, paused = false) { this.t = t0; this.playing = !paused; }
+  constructor(t0 = 0, paused = false, speed = 1) { this.t = t0; this.playing = !paused; this.speed = speed; }
   update(dt) {
-    if (this.playing && this.t < 1) this.t = Math.min(1, this.t + dt / TL.duration);
+    if (this.playing && this.t < 1) this.t = Math.min(1, this.t + dt * this.speed / TL.duration);
   }
   get sunEl() { return sunElevationAt(this.t); }
 }

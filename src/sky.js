@@ -1,4 +1,4 @@
-// Sky dome (a full-screen pass drawn behind everything), sun, crescent moon, stars.
+// Sky dome (a full-screen triangle on the far plane, behind everything), sun, crescent moon, stars.
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { U, SKY, NOISE } from './glsl.js';
@@ -18,7 +18,7 @@ export function createSky() {
     },
     vertexShader: /* glsl */ `
       varying vec2 vNdc;
-      void main() { vNdc = position.xy; gl_Position = vec4(position.xy, 0.99999, 1.0); }`,
+      void main() { vNdc = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
     fragmentShader: /* glsl */ `
       ${NOISE}
       ${SKY}
@@ -64,11 +64,13 @@ export function createSky() {
         }
         gl_FragColor = vec4(col, 1.0);
       }`,
-    depthTest: false, depthWrite: false,
+    // on the far plane and after the other opaque things: only the pixels where the
+    // sky is actually seen get shaded
+    depthTest: true, depthFunc: THREE.LessEqualDepth, depthWrite: false,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
-  mesh.renderOrder = -100;
+  mesh.renderOrder = 3;
   mesh.onBeforeRender = (r, s, cam) => {
     mat.uniforms.uInvProj.value.copy(cam.projectionMatrixInverse);
     mat.uniforms.uCamWorld.value.copy(cam.matrixWorld);

@@ -3,6 +3,7 @@
 import { CONFIG } from './config.js';
 
 const C = CONFIG.camera;
+const D = CONFIG.camera.drift;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 export class LookControls {
@@ -16,6 +17,10 @@ export class LookControls {
     this.pinchDist = 0;
     this.lastMove = 0;
     this.onActivity = () => {};
+    // drift: an unattended slow pan and zoom over the city (see driftStep)
+    this.drift = false;
+    this.driftT = Math.random() * 1000; this.driftHold = 0;
+    this.dvh = 0; this.dvp = 0; this.dvz = 0;
     el.addEventListener('pointerdown', (e) => this.down(e));
     window.addEventListener('pointermove', (e) => this.move(e));
     window.addEventListener('pointerup', (e) => this.up(e));
@@ -24,6 +29,7 @@ export class LookControls {
       e.preventDefault();
       const k = e.deltaMode === 1 ? 0.05 : 0.0015;
       this.targetFov = clamp(this.targetFov * Math.exp(e.deltaY * k), C.fovMin, C.fovMax);
+      this.yieldDrift();
       this.onActivity();
     }, { passive: false });
     el.style.touchAction = 'none';
@@ -37,6 +43,7 @@ export class LookControls {
       this.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
     }
     this.dragging = true; this.vh = 0; this.vp = 0; this.lastT = performance.now();
+    this.yieldDrift();
     this.onActivity();
   }
   move(e) {
@@ -75,7 +82,29 @@ export class LookControls {
     this.heading = clamp(this.heading, C.headingMin, C.headingMax);
     this.pitch = clamp(this.pitch, C.pitchMin, C.pitchMax);
   }
+  // The hand always wins: drift stops dead and picks up again, from wherever
+  // the view was left, a few seconds after the last drag or zoom.
+  yieldDrift() { this.driftHold = D.hold; this.dvh = this.dvp = this.dvz = 0; }
+  // Drift chases a target that wanders on slow incommensurate sines, at a capped
+  // and low-passed speed, so it never starts, stops or turns abruptly. The pan
+  // speed is proportional to the field of view: the same pace on screen at any zoom.
+  driftStep(dt) {
+    if (this.dragging) { this.driftHold = D.hold; return; }
+    if (this.driftHold > 0) { this.driftHold -= dt; return; }
+    const t = (this.driftT += dt), w = 2 * Math.PI;
+    const th = D.heading[0] + D.heading[1] * (0.82 * Math.sin(w * t / 420) + 0.18 * Math.sin(w * t / 173 + 1.9));
+    const tp = D.pitch[0] + D.pitch[1] * (0.75 * Math.sin(w * t / 263 + 0.6) + 0.25 * Math.sin(w * t / 97 + 4.0));
+    const tz = 0.5 * Math.log(D.fov[0] * D.fov[1]) + 0.5 * Math.log(D.fov[1] / D.fov[0])
+      * (0.7 * Math.sin(w * t / 197 + 2.4) + 0.3 * Math.sin(w * t / 89 + 0.3));
+    const cap = this.fov * D.panSpeed, ease = 1 - Math.exp(-dt / D.inertia);
+    this.dvh += (clamp((th - this.heading) * D.pull, -cap, cap) - this.dvh) * ease;
+    this.dvp += (clamp((tp - this.pitch) * D.pull, -cap, cap) - this.dvp) * ease;
+    this.dvz += (clamp((tz - Math.log(this.targetFov)) * D.pull, -D.zoomSpeed, D.zoomSpeed) - this.dvz) * ease;
+    this.heading += this.dvh * dt; this.pitch += this.dvp * dt;
+    this.targetFov = clamp(this.targetFov * Math.exp(this.dvz * dt), C.fovMin, C.fovMax);
+  }
   update(dt) {
+    if (this.drift) this.driftStep(dt);
     if (!this.dragging) {
       this.heading += this.vh * dt; this.pitch += this.vp * dt;
       const damp = Math.exp(-dt * 4.0);

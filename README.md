@@ -30,8 +30,11 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 | drag | look around (with inertia) |
 | wheel / pinch | zoom (FOV 55° … 9°) — telephoto into downtown or down an avenue |
 | hairline at the bottom | scrub through dusk (appears on mouse move) |
+| C, or the ≡ at the bottom left | controls panel: drift, play / pause, replay, sunset speed, layers, frame rate, fullscreen |
+| D | drift: the view pans and zooms very slowly on its own; drag or zoom at any time, it resumes a few seconds after you let go |
 | space | play / pause the sunset |
 | R | replay from sunset |
+| − / + | sunset speed: real time (98 min), ¼, ½, 1× (90 s), 2×, 4× |
 | H | hide / show the house |
 | B | hide / show the building bodies |
 | F | fullscreen |
@@ -42,6 +45,8 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 |---|---|
 | `t=0..1` | timeline position (0 = sun +2°, 1 = −18°) |
 | `paused=1` | don't advance the timeline |
+| `speed=x` | sunset speed, 1 = the 90 s default; `speed=real` for the true pace of dusk |
+| `drift=1` | start with the slow automatic pan and zoom on (tuned in `CONFIG.camera.drift`) |
 | `heading=deg` | view direction, 0 = north, clockwise (default 168) |
 | `pitch=deg` | (default −4.5) |
 | `fov=deg` | vertical field of view (default 38) |
@@ -52,6 +57,7 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 | `auto=0` | disable automatic quality reduction on slow frames |
 | `time=s` | freeze the animation clock (twinkle, traffic, aircraft) — for reproducible screenshots |
 | `msaa=0/4/8`, `dpr=1..2`, `bloom=0`, `grain=0`, `sway=0` | rendering knobs |
+| `split=0/1` | draw the light sprites in a second, un-multisampled pass (default: on when the device pixel ratio is ≥ 2; see Performance) |
 | `lights=0`, `traffic=0`, `aircraft=0`, `buildings=0` | hide layers |
 | `debug=1` | landmark labels (from `meta.landmarks`) for composing views |
 
@@ -74,14 +80,16 @@ src/sky.js          full-screen sky (twilight, Belt of Venus, light-pollution do
                     setting sun, crescent moon with earthshine), ~80 real bright stars
 src/terrain.js      near/mid/far heightmap meshes + ocean apron, aerial perspective
 src/buildings.js    building bodies from buildings.bin: dark extruded volumes in spatial chunks
-src/lights.js       the city: one Points draw, switch-on choreography, twinkle,
-                    palette; light density map and azimuth glow profile
+src/lights.js       the city: point sprites in view-sector bins, switch-on choreography,
+                    twinkle, palette; light density map and azimuth glow profile
+src/sectors.js      bearing × distance bins as seen from the house, for frustum culling
 src/traffic.js      cars moving along paths.bin, positioned in the vertex shader
 src/aircraft.js     LAX arrivals on the 3° glideslope (+ one departure)
 src/house.js        the living-room corner: steel, glass sheen, polished floor, pool
-src/post.js         HDR → 7-mip bloom → filmic tone map, vignette, grain, dither
-src/controls.js     drag / zoom / idle sway
-src/ui.js           title, clock, scrubber, keys, cursor hiding
+src/post.js         the scene passes (MSAA solids, optional sprite overlay pass), then
+                    HDR → 7-mip bloom → filmic tone map, vignette, grain, dither
+src/controls.js     drag / zoom / idle sway / drift
+src/ui.js           title, clock, scrubber, keys, controls panel, cursor hiding
 vendor/three/       three.js r187 (three.module.js + three.core.js), MIT
 tools/              the data pipeline (separate; see tools/DATA_FORMAT.md)
 tools-mock/         `npm run mock` writes plausible fake data to data-mock/;
@@ -136,6 +144,29 @@ sprite with all animation in the vertex shader; no per-frame CPU loops over ligh
 time exceeds 24 ms the light count is reduced (any prefix of `lights.bin` is a uniform
 subsample, brightness-compensated). Small touch devices start at `quality=0.5`.
 Device pixel ratio is capped at 2. Rendering pauses in hidden tabs.
+
+The frame is fill-bound, not vertex-bound, and almost all of the fill is the sprites
+being blended into the 4× multisampled half-float target. What keeps that cheap:
+
+- **One pass into the MSAA target.** The house is drawn in the world pass (its own
+  near/far projection, depth squeezed in front of the world's) instead of after a
+  mid-frame depth clear, which made the GPU store and reload the whole multisampled
+  target. Drawn first, it also masks the sky, terrain and lights behind the roof and floor;
+  the sky is drawn last, on the far plane, only where it is seen.
+- **No `discard` in the sprite shader** — the Gaussian is clamped to zero instead.
+  Same picture; in a multisampled target the discard cost about as much as everything else.
+- **Split pass on high-density displays** (`split`, default when the pixel ratio is ≥ 2):
+  the solids are resolved first, then the sprites and the glass are drawn on top without
+  multisampling, depth-tested against the resolved depth. The sprites then cost a
+  quarter. Occlusion of a light by an edge in front of it is decided per pixel rather
+  than per sample, which is invisible at 2× but slightly steps silhouettes against
+  the glow at 1× — hence the default. `split=1` forces it (about a third faster at 1×).
+- **Frustum culling of the lights**: the eye never leaves the room, so lights are binned
+  by bearing × distance from it (`src/sectors.js`); zoomed-in and panned views skip most
+  of the vertex work.
+
+Measured on an Apple M2, night view, full window (frame time on the GPU):
+1440×693 at 1×: 10.5 → 7.2 ms (`split=1`: 4.9 ms); 2880×1386 at 2×: 22.5 → 10.9 ms.
 
 ## Data and credits
 
