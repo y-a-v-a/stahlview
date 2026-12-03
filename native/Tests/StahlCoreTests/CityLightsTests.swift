@@ -326,7 +326,7 @@ final class CityLightsTests: XCTestCase {
         let L = Self.syntheticLights(n, seed: 11)
         let city = CityLights(lights: L, terrain: Self.flatTerrain())
         for q in [0.0, 0.0001, 0.1, 0.25, 0.5, 0.731, 0.999, 1.0] {
-            let (counts, gain) = city.drawCounts(quality: q)
+            let (counts, _, gain) = city.drawCounts(quality: q)
             let count = max(1, Int(floor(Double(n) * q)))
             XCTAssertEqual(counts.count, city.bins.count)
             XCTAssertEqual(counts.reduce(0, +), count, "q \(q)")   // exactly the first `count` lights of the file

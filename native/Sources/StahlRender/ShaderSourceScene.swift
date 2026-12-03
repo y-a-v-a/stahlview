@@ -127,7 +127,10 @@ static inline float densityAt(constant Globals& g, texture2d<float> density, sam
 }
 
 fragment float4 terrain_frag(TerrainOut in [[stage_in]], constant Globals& g [[buffer(1)]],
-                             texture2d<float> density [[texture(0)]], sampler smp [[sampler(0)]]) {
+                             texture2d<float> density [[texture(0)]], sampler smp [[sampler(0)]],
+                             texture2d<float> lm0 [[texture(1)]], texture2d<float> lm1 [[texture(2)]], texture2d<float> lm2 [[texture(3)]],
+                             sampler lmSmp [[sampler(1)]]) {
+    LightMapTextures lm = { lm0, lm1, lm2, lmSmp };
     float3 v = in.world - g.camPos.xyz;
     float d = length(v);
     float3 dir = v / d;
@@ -149,8 +152,15 @@ fragment float4 terrain_frag(TerrainOut in [[stage_in]], constant Globals& g [[b
         dens = densityAt(g, density, smp, in.world, true);
         ground += g.ground0.rgb * dens * dens * lightsVis;
     }
-    float3 col = ground;
-    if (in.elev <= 0.3) col = oceanColor(g, in.world, dir);
+    // the pools of the street lamps on the pavement
+    float3 lamps = lampLight(g, lm, in.world.xz) * lightsVis;
+    float3 col = ground + lamps * g.lmGain.x + searchLight(g, in.world.xz) * (0.6 + 0.8 * vnoise2(in.world.xz / 9.0));
+    if (in.elev <= 0.3) {
+        // on water the same light lies as a broken, slowly moving sheen
+        float time = g.clock.x;
+        float ripple = 0.55 + 0.9 * vnoise2(in.world.xz / 14.0 + float2(time * 0.11, -time * 0.07)) * vnoise2(in.world.xz / 47.0 - time * 0.03);
+        col = oceanColor(g, in.world, dir) + lamps * g.lmGain.y * ripple;
+    }
     col = aerial(g, col, dir, d, in.world.y, dens);
     // the far city dissolves into a luminous haze just under the horizon
     float far = 1.0 - exp(-d / 26000.0);
@@ -184,7 +194,10 @@ vertex BuildingOut building_vert(uint vid [[vertex_id]], const device BuildingVe
 }
 
 fragment float4 building_frag(BuildingOut in [[stage_in]], constant Globals& g [[buffer(1)]],
-                              texture2d<float> density [[texture(0)]], sampler smp [[sampler(0)]]) {
+                              texture2d<float> density [[texture(0)]], sampler smp [[sampler(0)]],
+                              texture2d<float> lm0 [[texture(1)]], texture2d<float> lm1 [[texture(2)]], texture2d<float> lm2 [[texture(3)]],
+                              sampler lmSmp [[sampler(1)]]) {
+    LightMapTextures lm = { lm0, lm1, lm2, lmSmp };
     float3 v = in.world - g.camPos.xyz;
     float d = length(v);
     float3 dir = v / d;
@@ -208,6 +221,15 @@ fragment float4 building_frag(BuildingOut in [[stage_in]], constant Globals& g [
     // the street lamps light the roofs and walls about as much as the ground between
     // them, so at night the bodies sink into the carpet instead of reading as cut-outs
     col += g.ground0.rgb * dens * dens * lightsVis * (g.bld1.w * up + 0.55 * side) * g.bld1.z;
+    // The light of the street in front: a wall is lit by the lamps it stands beside and by
+    // their pools on the pavement, strongest on the lower floors; a roof below the lamps
+    // catches their spill. Tone varies with the building, as its albedo.
+    float h = max(in.h, 0.0);
+    float3 lamps = lampLight(g, lm, in.world.xz + n.xz * 7.0);  // (a roof's normal has no xz: it reads the map where it stands)
+    col += lamps * (side * g.lmGain.z * (0.12 + 0.88 * exp(-h / g.lmScale.w)) + up * g.lmGain.w * exp(-h / 7.0))
+         * lightsVis * (1.0 + 2.0 * g.bld0.y * (in.tone * 2.0 - 1.0));
+    // the helicopter's searchlight crosses roofs and walls as it crosses the street
+    col += searchLight(g, in.world.xz) * (up + 0.45 * side) * (1.0 + 3.0 * g.bld0.y * (in.tone * 2.0 - 1.0));
     col = aerial(g, col, dir, d, in.world.y, dens);
     return float4(col, 1.0);
 }
@@ -216,8 +238,9 @@ fragment float4 building_frag(BuildingOut in [[stage_in]], constant Globals& g [
 // Every static light is one point sprite; all animation happens here.
 static inline float rampDown(float sunEl, float thr, float width) { return 1.0 - smoothstep(thr - width, thr, sunEl); }
 
-vertex SpriteOut light_vert(uint vid [[vertex_id]], const device LightVertex* verts [[buffer(0)]], constant Globals& g [[buffer(1)]]) {
-    LightVertex lv = verts[vid];
+// Two variants of one shader: the city (every light, a small dab) and, for the lamps
+// close under the house only, their halo (see haloSigma).
+static SpriteOut lightSprite(LightVertex lv, constant Globals& g, bool halo) {
     float3 position = float3(lv.pos);
     int kind = int(lv.kind);
     float r1 = float(lv.r1) / 255.0, r2 = float(lv.r2) / 255.0;
@@ -276,7 +299,10 @@ vertex SpriteOut light_vert(uint vid [[vertex_id]], const device LightVertex* ve
     // ---- size, energy, atmosphere ----
     float sizeJit = 1.0 + g.sprite3.w * (2.0 * r1 - 1.0);
     float energy;
-    float sigma = spriteSigma(g, g.kinds[kind].y * sizeJit, d, energy);
+    // (a porch light grows less than a street lamp; windows, beacons and signals have no halo)
+    float sigma = halo ? haloSigma(g, g.kinds[kind].y * sizeJit, d, kind == 10 ? 0.75 : 1.0, energy)
+                       : spriteSigma(g, g.kinds[kind].y * sizeJit, d, energy);
+    float sDab = halo ? g.sprite0.y : sigma;   // the halo sits exactly on its dab: same lift, same depth
     float3 tw = twinkle(g, wp, d, r1, r2, r3);
     float3 ext = extinction(g, d);
     float w = float(lv.weight) / 16.0;
@@ -284,9 +310,9 @@ vertex SpriteOut light_vert(uint vid [[vertex_id]], const device LightVertex* ve
     o.color = col * I * energy * tw * ext * w * lightsVis * g.sprite2.w;
 
     bool onBuilding = kind == 7 || kind == 8;
-    if (!onBuilding) wp.y += sigma * d / focal;   // sit the dab on its lamp, not in the ground
+    if (!onBuilding) wp.y += sDab * d / focal;   // sit the dab on its lamp, not in the ground
     float4 mv = g.view * float4(wp, 1.0);
-    float4 mvp = pullForward(g, mv, sigma, d, g.camPos.y - wp.y);
+    float4 mvp = pullForward(g, mv, sDab, d, g.camPos.y - wp.y);
     // windows and beacons only need to clear their own facade: a few meters, so they
     // never jump in front of the towers standing before them
     if (onBuilding) mvp = float4(mv.xyz * (1.0 - min(g.sprite4.z / d, 0.1)), 1.0);
@@ -302,13 +328,22 @@ vertex SpriteOut light_vert(uint vid [[vertex_id]], const device LightVertex* ve
     float near = smoothstep(minSigma * 1.05, minSigma * 1.6, sigma);
     float ang = r3 * 6.2831853;
     float pair = (r1 > 1.0 - g.sprite4.x && (kind <= 4 || kind == 6 || kind == 10)) ? 1.15 * near : 0.0;
-    o.shape = float4(cos(ang), sin(ang), 1.0 + g.sprite4.y * near * r2, pair);
+    if (halo) pair = 0.0;
+    o.shape = halo ? float4(cos(ang), sin(ang), 1.0 + 0.3 * g.sprite4.y * r2, 0.0)
+                   : float4(cos(ang), sin(ang), 1.0 + g.sprite4.y * near * r2, pair);
     o.sigma = sigma;
     o.size = min(sigma * (6.0 + 2.4 * pair), 64.0);
     o.pointSize = o.size;
     float lum = dot(o.color, float3(0.3, 0.5, 0.2));
     if (length(rel.xz) < g.sprite3.z || lum < 1e-4 || mv.z > -1.0) return spriteCulled();
     return o;
+}
+
+vertex SpriteOut light_vert(uint vid [[vertex_id]], const device LightVertex* verts [[buffer(0)]], constant Globals& g [[buffer(1)]]) {
+    return lightSprite(verts[vid], g, false);
+}
+vertex SpriteOut light_halo_vert(uint vid [[vertex_id]], const device LightVertex* verts [[buffer(0)]], constant Globals& g [[buffer(1)]]) {
+    return lightSprite(verts[vid], g, true);
 }
 
 // ============================== traffic ==============================
@@ -323,9 +358,10 @@ vertex SpriteOut light_vert(uint vid [[vertex_id]], const device LightVertex* ve
 //  · cars fade in and out over the last metres of an open path instead of popping.
 static inline float blocks(uint clockBlock, uint step) { return float(clockBlock * step) * (1.0 / 4294967296.0); }
 
-vertex SpriteOut car_vert(uint vid [[vertex_id]], const device CarVertex* cars [[buffer(0)]], constant Globals& g [[buffer(1)]],
-                          const device PathPoint* pts [[buffer(2)]]) {
-    CarVertex cv = cars[vid];
+// The same cars are drawn up to three times: as their lights (mode 0), those on the nearest
+// roads as a soft halo around them (1), and those near the house as the patch of road their
+// headlights light ahead of them (2).
+static SpriteOut carSprite(CarVertex cv, constant Globals& g, const device PathPoint* pts, int mode) {
     float4 aPath = float4(cv.path), aCar = float4(cv.car), aWave = float4(cv.wave);
     float clockRem = g.clock.y, lightsVis = g.clock.z, focal = g.screen.z;
     uint clockBlock = g.iclock.x;
@@ -377,6 +413,33 @@ vertex SpriteOut car_vert(uint vid [[vertex_id]], const device CarVertex* cars [
     float2 right = float2(-tang.y, tang.x);
     p.xz += right * aCar.z;
 
+    if (mode == 2) {
+        // The road in the headlights: a patch of lit asphalt a few car lengths ahead, lying
+        // flat, so from up here it is a thin ellipse — as wide as the beam, as tall as the
+        // depression angle leaves of its length.
+        p.xz += tang * g.pool.z;
+        p.y -= 0.9;
+        float3 wp = earthCurve(g, p);
+        float3 rel = wp - g.camPos.xyz;
+        float d = length(rel);
+        float sx = g.pool.y * focal / max(d, 1.0);                // half-width on screen (px)
+        float flat_ = clamp(-rel.y / max(d, 1.0), 0.02, 1.0);     // sine of the depression angle
+        float sy = sx * flat_ * 1.8;                              // (the patch is longer than wide)
+        float kx = max(g.sprite0.x / sx, 1.0), ky = max(0.5 * g.screen.w / sy, 1.0);
+        float sigma = sx * kx;
+        float vis = lightsVis * lightsVis * (1.0 - smoothstep(0.55 * g.pool.w, g.pool.w, d));
+        SpriteOut o;
+        o.color = g.head.rgb * (g.pool.x / (kx * ky)) * extinction(g, d) * vis * g.sprite4.w * ends;
+        float4 mv = g.view * float4(wp, 1.0);
+        o.position = g.proj * pullForward(g, mv, sy * ky, d, g.camPos.y - wp.y);
+        o.shape = float4(0.0, 1.0, sigma / (sy * ky), 0.0);       // squeezed vertically
+        o.sigma = sigma;
+        o.size = min(sigma * 6.0, 64.0);
+        o.pointSize = o.size;
+        if (vis <= 0.0 || mv.z > -1.0) return spriteCulled();
+        return o;
+    }
+
     float3 wp = earthCurve(g, p);
     float3 rel = wp - g.camPos.xyz;
     float d = length(rel);
@@ -388,20 +451,34 @@ vertex SpriteOut car_vert(uint vid [[vertex_id]], const device CarVertex* cars [
     float3 col = mix(g.tail.rgb * g.tail.w, g.head.rgb * g.head.w * lobe, head);
 
     float energy;
-    float sigma = spriteSigma(g, g.traffic0.x, d, energy);
+    float sigma = mode == 1 ? haloSigma(g, g.traffic0.x, d, 1.0, energy) : spriteSigma(g, g.traffic0.x, d, energy);
+    float sDab = mode == 1 ? g.sprite0.y : sigma;   // the halo sits exactly on its dab: same lift, same depth
     float3 tw = twinkle(g, wp, d, rnd, fract(rnd * 7.3), fract(rnd * 13.1));
     float vis = max(lightsVis, 0.35);       // headlights are on before the street lights
     SpriteOut o;
     o.color = col * energy * tw * extinction(g, d) * vis * g.sprite4.w * ends;
-    wp.y += sigma * d / focal;
+    wp.y += sDab * d / focal;
     float4 mv = g.view * float4(wp, 1.0);
-    o.position = g.proj * pullForward(g, mv, sigma, d, g.camPos.y - wp.y);
+    o.position = g.proj * pullForward(g, mv, sDab, d, g.camPos.y - wp.y);
     o.shape = float4(1.0, 0.0, 1.0, 0.0);
     o.sigma = sigma;
     o.size = min(sigma * 6.0, 64.0);
     o.pointSize = o.size;
     if (mv.z > -1.0) return spriteCulled();
     return o;
+}
+
+vertex SpriteOut car_vert(uint vid [[vertex_id]], const device CarVertex* cars [[buffer(0)]], constant Globals& g [[buffer(1)]],
+                          const device PathPoint* pts [[buffer(2)]]) {
+    return carSprite(cars[vid], g, pts, 0);
+}
+vertex SpriteOut car_halo_vert(uint vid [[vertex_id]], const device CarVertex* cars [[buffer(0)]], constant Globals& g [[buffer(1)]],
+                               const device PathPoint* pts [[buffer(2)]]) {
+    return carSprite(cars[vid], g, pts, 1);
+}
+vertex SpriteOut car_pool_vert(uint vid [[vertex_id]], const device CarVertex* cars [[buffer(0)]], constant Globals& g [[buffer(1)]],
+                               const device PathPoint* pts [[buffer(2)]]) {
+    return carSprite(cars[vid], g, pts, 2);
 }
 
 // ============================== aircraft ==============================
@@ -420,6 +497,33 @@ vertex SpriteOut aircraft_vert(uint vid [[vertex_id]], const device AircraftVert
     o.shape = float4(1.0, 0.0, 1.0, 0.0);
     o.sigma = sigma; o.size = min(sigma * 6.0, 64.0); o.pointSize = o.size;
     return o;
+}
+
+// ============================== the searchlight beam ==============================
+// One quad from the lamp to the ground, turned to the eye.
+struct BeamOut {
+    float4 position [[position]];
+    float3 uv;   // u·q, v, q — q is the width at this end: u/q stays straight across the trapezoid
+};
+
+vertex BeamOut beam_vert(uint vid [[vertex_id]], const device BeamVertex* verts [[buffer(0)]], constant Globals& g [[buffer(1)]]) {
+    BeamVertex bv = verts[vid];
+    float2 uv = float2(bv.uv);
+    float q = mix(1.0, g.beamCol.w, uv.y);
+    BeamOut o;
+    o.uv = float3(uv.x * q, uv.y, q);
+    o.position = g.viewProj * float4(earthCurve(g, float3(bv.pos)), 1.0);
+    return o;
+}
+
+fragment float4 beam_frag(BeamOut in [[stage_in]], constant Globals& g [[buffer(1)]]) {
+    float u = in.uv.x / in.uv.z;
+    float w = mix(1.0, g.beamCol.w, in.uv.y);
+    float across = max(1.0 - u * u, 0.0);
+    // light scattered out of a cone: the same flux through a wider section is fainter
+    // per unit of width, so the needle is bright at the lamp and nearly gone at the ground
+    float along = (1.0 / w) * smoothstep(0.0, 0.02, in.uv.y) * exp(-1.1 * in.uv.y) * (1.0 - 0.5 * smoothstep(0.8, 1.0, in.uv.y));
+    return float4(g.beamCol.rgb * across * sqrt(across) * along, 1.0);
 }
 
 // ============================== the house ==============================

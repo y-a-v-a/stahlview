@@ -26,7 +26,9 @@ struct ChunkedMesh {
 
 public final class SceneResources {
     public struct Counts {
-        public var lights = 0, lightBins = 0, cars = 0, paths = 0
+        public var lights = 0, lightBins = 0, halos = 0, cars = 0, carHalos = 0, carPools = 0, paths = 0
+        public var lightMapSizes: [String] = []
+        public var lightMapSeconds = 0.0
         public var buildings = 0, buildingTriangles = 0, terrainTriangles = 0, houseBoxes = 0
     }
     public let meta: Meta
@@ -41,7 +43,12 @@ public final class SceneResources {
     let carBuffer: MTLBuffer?
     let pathBuffer: MTLBuffer?
     let carCount: Int
+    let haloBuffer: MTLBuffer?
+    let carHaloBuffer: MTLBuffer?, carPoolBuffer: MTLBuffer?
+    let carHaloCount: Int, carPoolCount: Int
+    let lightMaps: [MTLTexture]           // the lamps' light on the ground: three nested levels
     let aircraft: AircraftSystem
+    let helicopters: HelicopterSystem
     let houseSolid: MTLBuffer, houseGlass: MTLBuffer, housePool: MTLBuffer
     let houseSolidCount: Int, houseGlassCount: Int, housePoolCount: Int
 
@@ -73,6 +80,33 @@ public final class SceneResources {
         cityLights = lights
         lightBuffer = try buffer(lights.vertices, "lights")
         counts.lights = lights.total; counts.lightBins = lights.bins.count
+        haloBuffer = lights.haloVertices.isEmpty ? nil : try buffer(lights.haloVertices, "light halos")
+        counts.halos = lights.haloVertices.count
+        progress?(0.4)
+
+        // the lamps' light on the pavement and the walls, baked once
+        let t0 = Date()
+        let maps = LightMaps(lights: data.lights, meta: data.meta)
+        var lmTextures: [MTLTexture] = []
+        for (i, lv) in maps.levels.enumerated() {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: lv.width, height: lv.height, mipmapped: true)
+            d.usage = [.shaderRead, .renderTarget] // (render target: the mip chain is generated on the GPU)
+            guard let tex = device.makeTexture(descriptor: d) else { throw RenderError.allocation("light map") }
+            lv.pixels.withUnsafeBytes { p in
+                tex.replace(region: MTLRegionMake2D(0, 0, lv.width, lv.height), mipmapLevel: 0, withBytes: p.baseAddress!, bytesPerRow: lv.width * 4)
+            }
+            tex.label = "light map \(i)"
+            lmTextures.append(tex)
+            counts.lightMapSizes.append("\(lv.width)x\(lv.height)")
+        }
+        if let queue = device.makeCommandQueue(), let cb = queue.makeCommandBuffer(), let blit = cb.makeBlitCommandEncoder() {
+            for tex in lmTextures { blit.generateMipmaps(for: tex) }
+            blit.endEncoding()
+            cb.commit()
+            cb.waitUntilCompleted()
+        }
+        lightMaps = lmTextures
+        counts.lightMapSeconds = Date().timeIntervalSince(t0)
         progress?(0.5)
 
         let dens = LightDensity(lights: data.lights, meta: data.meta)
@@ -102,18 +136,23 @@ public final class SceneResources {
             carBuffer = try buffer(traffic.cars, "cars")
             // two points of padding: the shader may read one past a path's end before it clamps
             pathBuffer = try buffer(traffic.pathPoints + [PathPoint](repeating: traffic.pathPoints.last ?? PathPoint(x: 0, y: 0, z: 0, len: 0), count: 2), "path points")
+            carHaloBuffer = traffic.haloCars.isEmpty ? nil : try buffer(traffic.haloCars, "car halos")
+            carPoolBuffer = traffic.poolCars.isEmpty ? nil : try buffer(traffic.poolCars, "car pools")
         } else {
-            carBuffer = nil; pathBuffer = nil
+            carBuffer = nil; pathBuffer = nil; carHaloBuffer = nil; carPoolBuffer = nil
         }
+        carHaloCount = traffic.haloCars.count; carPoolCount = traffic.poolCars.count
+        counts.carHalos = carHaloCount; counts.carPools = carPoolCount
         progress?(0.92)
 
         aircraft = AircraftSystem(meta: data.meta, terrain: t)
+        helicopters = HelicopterSystem(terrain: t)
         let house = HouseGeometry()
         houseSolid = try buffer(house.solid, "house"); houseSolidCount = house.solid.count
         houseGlass = try buffer(house.glass, "glass"); houseGlassCount = house.glass.count
         housePool = try buffer(house.pool, "pool"); housePoolCount = house.pool.count
         counts.houseBoxes = house.boxCount
-        statics = StaticGlobals(meta: data.meta, house: house, density: dens)
+        statics = StaticGlobals(meta: data.meta, house: house, density: dens, lightMaps: maps)
         progress?(1)
     }
 

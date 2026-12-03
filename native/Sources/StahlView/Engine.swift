@@ -7,7 +7,7 @@ import StahlCore
 import StahlRender
 
 enum Action {
-    case play, replay, drift, house, buildings, slower, faster, speed(Int), steady
+    case play, replay, drift, house, buildings, reflections, slower, faster, speed(Int), steady
 }
 
 final class Engine: NSObject, MTKViewDelegate {
@@ -39,7 +39,7 @@ final class Engine: NSObject, MTKViewDelegate {
     private var scrubWasPlaying: Bool?
 
     private let defaults = UserDefaults.standard
-    private enum Key { static let drift = "drift", speed = "speed", steady = "steady", house = "house", buildings = "buildings" }
+    private enum Key { static let drift = "drift", speed = "speed", steady = "steady", house = "house", buildings = "buildings", reflections = "reflections" }
 
     init?(args: Arguments) {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { return nil }
@@ -75,6 +75,8 @@ final class Engine: NSObject, MTKViewDelegate {
                     guard let self else { return }
                     renderer.options.bloom = args.bloom; renderer.options.grain = args.grain
                     renderer.options.showLights = args.lights; renderer.options.showTraffic = args.traffic; renderer.options.showAircraft = args.aircraft
+                    renderer.options.showHelicopters = args.helicopters
+                    renderer.options.reflections = args.reflections && (self.defaults.object(forKey: Key.reflections) as? Bool ?? true)
                     renderer.options.quality = args.quality ?? 1
                     renderer.options.extinction = args.extinction
                     renderer.options.showHouse = args.house && (self.defaults.object(forKey: Key.house) as? Bool ?? true)
@@ -86,8 +88,9 @@ final class Engine: NSObject, MTKViewDelegate {
                     self.hud.loaded = true
                     self.syncHUD()
                     let c = scene.counts
-                    NSLog("[stahlview] %d lights in %d bins, %d cars on %d paths, %d buildings (%d triangles), terrain %d triangles",
-                          c.lights, c.lightBins, c.cars, c.paths, c.buildings, c.buildingTriangles, c.terrainTriangles)
+                    NSLog("[stahlview] %d lights in %d bins (%d with a halo), %d cars on %d paths (%d halos, %d headlight pools), %d buildings (%d triangles), terrain %d triangles, light maps %@ baked in %.2f s",
+                          c.lights, c.lightBins, c.halos, c.cars, c.paths, c.carHalos, c.carPools, c.buildings, c.buildingTriangles, c.terrainTriangles,
+                          c.lightMapSizes.joined(separator: ", "), c.lightMapSeconds)
                     completion()
                 }
             } catch {
@@ -113,6 +116,8 @@ final class Engine: NSObject, MTKViewDelegate {
             if let r = renderer { r.options.showHouse.toggle(); defaults.set(r.options.showHouse, forKey: Key.house) }
         case .buildings:
             if let r = renderer, args.buildings { r.options.showBuildings.toggle(); defaults.set(r.options.showBuildings, forKey: Key.buildings) }
+        case .reflections:
+            if let r = renderer, args.reflections { r.options.reflections.toggle(); defaults.set(r.options.reflections, forKey: Key.reflections) }
         case .slower: timeline.stepSpeed(-1); defaults.set(timeline.speed, forKey: Key.speed)
         case .faster: timeline.stepSpeed(1); defaults.set(timeline.speed, forKey: Key.speed)
         case .speed(let i):
@@ -143,6 +148,7 @@ final class Engine: NSObject, MTKViewDelegate {
         hud.set(\.playing, timeline.playing && timeline.t < 1)
         hud.set(\.house, renderer?.options.showHouse ?? true)
         hud.set(\.buildings, renderer?.options.showBuildings ?? true)
+        hud.set(\.reflections, renderer?.options.reflections ?? true)
         hud.set(\.speedIndex, Timeline.speeds.firstIndex(of: timeline.speed) ?? -1)
         hud.set(\.steady, governor.enabled)
     }

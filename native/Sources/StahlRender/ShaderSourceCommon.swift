@@ -55,6 +55,17 @@ struct Globals {
     float4 head;              // headlight rgb; w = gain
     float4 tail;              // taillight rgb; w = gain
     float4 traffic0;          // car sigma (m), jam, wave speed (m/s), 0
+    float4 nearGrow;          // halo of close lights: start (m), exponent, max size factor, gain
+    float4 pool;              // the road in the headlights: gain, radius (m), metres ahead of the car, range (m)
+    float4 lmB0;              // light map levels: eMin, nMin, 1/width, 1/height (m)
+    float4 lmB1;
+    float4 lmB2;
+    float4 lmScale;           // per level: stored value² × this = irradiance; w = facade height (m)
+    float4 lmGain;            // ground, water, facade, roof
+    float4 lmSports;          // floodlit turf
+    float4 search;            // the helicopter's searchlight on the ground: x, z, radius (m), gain
+    float4 searchCol;
+    float4 beamCol;           // rgb; w = width at the ground / width at the lamp
     uint4 iclock;             // x = whole clock blocks
     float4 pollAz[9];         // 36 azimuth bins of the light-pollution dome
     float4 kinds[17];         // per light kind: gain, sigma (m)
@@ -69,6 +80,7 @@ struct PathPoint      { packed_float4 p; };
 struct CarVertex      { packed_float4 path; packed_float4 car; packed_float4 wave; uint stepFlow; uint stepWave; };
 struct AircraftVertex { packed_float3 pos; packed_float3 col; float sig; };
 struct StarVertex     { packed_float3 dir; float mag; float rnd; };
+struct BeamVertex     { packed_float3 pos; packed_float2 uv; };
 
 // smoothstep with the edges in either order (GLSL leaves edge0 > edge1 undefined; the web version relies on it)
 static inline float sstep(float e0, float e1, float x) {
@@ -209,6 +221,82 @@ static inline float spriteSigma(constant Globals& g, float sigmaWorld, float d, 
         energy = 1.0 + b / (1.0 + b / g.sprite1.x);
     }
     return s;
+}
+
+// Really close lights get a second sprite, drawn only for the few thousand lamps on the
+// hillside under the house: a wide soft glow around the dab, which grows toward the lamp's
+// true size as it comes nearer. Keeping it out of the main pass keeps that pass — a
+// million sprites — exactly as cheap as it was.
+static inline float haloSigma(constant Globals& g, float sigmaWorld, float d, float grow, thread float& energy) {
+    float maxSigma = g.sprite0.y;
+    float sTrue = sigmaWorld * g.screen.z / max(d, 1.0);
+    float cap = maxSigma * (1.0 + grow * (min(pow(max(g.nearGrow.x / max(d, 1.0), 1.0), g.nearGrow.y), g.nearGrow.z) - 1.0));
+    float s = clamp(sTrue, maxSigma, cap);
+    float b = max(sTrue / s - 1.0, 0.0);
+    energy = g.nearGrow.w * (1.0 + b / (1.0 + b / g.sprite1.x)) * smoothstep(1.0, 1.6, s / maxSigma);
+    return s;
+}
+
+// ---- the lamps' light on the ground (StahlCore/LightMap.swift) ----
+// lightMap(xz).rgb is the irradiance of the street lamps at a point of the ground, .a that
+// of the stadium floodlights; lampsOn / sportsOn repeat the switch-on choreography of the
+// lights, so a neighbourhood's pavement lights up with its lamps.
+struct LightMapTextures { texture2d<float> lm0; texture2d<float> lm1; texture2d<float> lm2; sampler smp; };
+
+static inline float lmWeight(float4 b, float2 en) {
+    float2 uv = (en - b.xy) * b.zw;
+    float2 edge = min(uv, 1.0 - uv);
+    return saturate(min(edge.x, edge.y) * 14.0); // a level hands over to the next across its outer 7 %
+}
+static inline float4 lmTap(texture2d<float> t, sampler smp, float4 b, float s, float2 en, float2 dx, float2 dy) {
+    float4 c = t.sample(smp, (en - b.xy) * b.zw, gradient2d(dx * b.zw, dy * b.zw));
+    return c * c * s;
+}
+// (one lookup wherever a single level covers the point — nearly everywhere; the gradients
+// are taken up front because the lookups sit in branches)
+static float4 lightMap(constant Globals& g, LightMapTextures lm, float2 xz) {
+    float2 en = float2(xz.x, -xz.y);
+    float2 dx = dfdx(en), dy = dfdy(en);
+    float w0 = lmWeight(g.lmB0, en);
+    if (w0 >= 1.0) return lmTap(lm.lm0, lm.smp, g.lmB0, g.lmScale.x, en, dx, dy);
+    if (w0 > 0.0) return mix(lmTap(lm.lm1, lm.smp, g.lmB1, g.lmScale.y, en, dx, dy), lmTap(lm.lm0, lm.smp, g.lmB0, g.lmScale.x, en, dx, dy), w0);
+    float w1 = lmWeight(g.lmB1, en);
+    if (w1 >= 1.0) return lmTap(lm.lm1, lm.smp, g.lmB1, g.lmScale.y, en, dx, dy);
+    float4 far = lmTap(lm.lm2, lm.smp, g.lmB2, g.lmScale.z, en, dx, dy) * lmWeight(g.lmB2, en);
+    if (w1 > 0.0) return mix(far, lmTap(lm.lm1, lm.smp, g.lmB1, g.lmScale.y, en, dx, dy), w1);
+    return far;
+}
+// (the noise is only looked up while the lamps are coming on, between sun −0° and −5°)
+static inline float lampsOn(constant Globals& g, float2 xz) {
+    float sunEl = g.sunDir.w;
+    if (sunEl < -4.85) return 1.0;
+    if (sunEl > 0.35) return 0.0;
+    float patchN = vnoise2(xz / 2600.0 + 17.0) * 0.7 + vnoise2(xz / 700.0) * 0.3;
+    float thr = mix(-0.3, -4.2, saturate(0.78 * patchN + 0.11));
+    float on = 1.0 - smoothstep(thr - 0.6, thr, sunEl);
+    return on * on;
+}
+static inline float sportsOn(constant Globals& g, float2 xz) {
+    float sunEl = g.sunDir.w;
+    float field = hash21(floor(xz / 450.0));
+    float end = mix(-11.0, -17.5, fract(field * 7.7));
+    float on = (1.0 - smoothstep(mix(-1.5, -3.5, field) - 0.2, mix(-1.5, -3.5, field), sunEl)) * smoothstep(end - 0.3, end, sunEl);
+    return field < 0.3 ? 0.0 : on * on;
+}
+// the searchlight's patch: a bright core with a soft skirt
+static inline float3 searchLight(constant Globals& g, float2 xz) {
+    if (g.search.w <= 0.0) return float3(0.0);
+    float2 q = (xz - g.search.xy) / g.search.z;
+    float r2 = dot(q, q);
+    return g.searchCol.rgb * g.search.w * (exp(-1.4 * r2 * r2) + 0.12 * exp(-0.35 * r2));
+}
+// the lamp light arriving at a point of the ground, in scene-linear units before albedo
+static float3 lampLight(constant Globals& g, LightMapTextures lm, float2 xz) {
+    if (g.sunDir.w > 0.35 || g.lmScale.z <= 0.0) return float3(0.0); // daylight, or no map
+    float4 v = lightMap(g, lm, xz);
+    float3 c = v.rgb * lampsOn(g, xz);
+    if (v.a > 0.0) c += g.lmSports.rgb * v.a * sportsOn(g, xz);
+    return c;
 }
 
 struct SpriteOut {

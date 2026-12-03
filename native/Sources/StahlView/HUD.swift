@@ -21,6 +21,7 @@ final class HUDModel: ObservableObject {
     @Published var playing = true
     @Published var house = true
     @Published var buildings = true
+    @Published var reflections = true
     @Published var speedIndex = 3
     @Published var steady = true
     @Published var fpsText = "–"
@@ -167,9 +168,11 @@ struct ControlsPanel: View {
                     PanelButton(title: label, on: hud.speedIndex == i) { hud.onAction(.speed(i)) }
                 }
             }
-            row("Show", keys: "H · B") {
+            row("Show", keys: "H · B · L") {
                 PanelButton(title: "house", on: hud.house) { hud.onAction(.house) }
                 PanelButton(title: "buildings", on: hud.buildings) { hud.onAction(.buildings) }
+                PanelButton(title: "reflections", on: hud.reflections) { hud.onAction(.reflections) }
+                    .help("The lamps' light on the pavement and the walls")
             }
             row("Frames") {
                 PanelButton(title: "steady", on: hud.steady) { hud.onAction(.steady) }

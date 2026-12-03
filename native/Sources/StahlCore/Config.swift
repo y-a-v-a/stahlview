@@ -126,6 +126,10 @@ public enum CONFIG {
         public static let zoomSizeExp: Float = 0.25   // dabs grow as (38°/fov)^this when zooming in
         public static let nearExp: Float = 1.0        // once capped, brightness grows as (true size / cap)^this…
         public static let nearKnee: Float = 3.0       // …compressed by a soft knee (max ≈ 1 + knee)
+        // Really close lights are bigger: besides its dab, a lamp nearer than nearGrowStart gets a
+        // soft glow that grows as (nearGrowStart / distance)^nearGrowExp times the dab, up to
+        // nearGrowMax times, at nearHalo of the dab's brightness.
+        public static let nearGrowStart: Float = 1900, nearGrowExp: Float = 0.75, nearGrowMax: Float = 3.4, nearHalo: Float = 0.3
         public static let pairs: Float = 0.1          // fraction of street/shop/home lights drawn as tight pairs
         public static let dabAspect: Float = 0.45     // max elongation of a near dab
         public static let farFalloff: Float = 2.05    // exponent of the area-dimming (2 = physical inverse square)
@@ -192,14 +196,101 @@ public enum CONFIG {
         public static let waveMinPath: Double = 600    // m: shorter paths carry no wave
         public static let endFade: Double = 60         // m over which cars fade in and out at the ends of a path
         public static let maxCars: Int = 180000
+        /// the road in the headlights, for cars on roads that come within `range` m of the house:
+        /// scene-linear peak, half-width of the patch (m), how far ahead of the car it lies (m)
+        public enum pool { public static let gain: Float = 0.045, radius: Float = 4.5, ahead: Float = 13, range: Float = 4200 }
         /// The shader clock comes in whole blocks of this many seconds plus a remainder.
         public static let clockBlock: Double = 64
     }
 
+    public struct ArrivalStream {
+        public var lat, lon: Double       // runway threshold
+        public var speed, spacing: Double // m/s, m
+        public var count: Int
+        public var phase: Double
+    }
+    public struct Departure {
+        public var stream: Int
+        public var side, period, offset, turn: Double
+    }
+
     public enum aircraft {
-        public static let speed: Double = 78, spacing: Double = 9500, glide: Double = 3.0, runwayHeading: Double = 263
-        public static let thresholds: [(lat: Double, lon: Double)] = [(33.9372, -118.3823), (33.9520, -118.4019)] // 25L, 24R
+        public static let glide: Double = 3.0, runwayHeading: Double = 263
+        // Two streams of arrivals, flown side by side: one to each runway complex. Each has
+        // its own speed and spacing, so the two strings of pearls slide past each other and
+        // the picture never repeats. count × spacing must cover the 65 km that are drawn.
+        public static let streams: [ArrivalStream] = [
+            ArrivalStream(lat: 33.9520, lon: -118.4019, speed: 76, spacing: 11000, count: 6, phase: 0.0),  // 24R, the north complex
+            ArrivalStream(lat: 33.9372, lon: -118.3823, speed: 80, spacing: 9300, count: 7, phase: 0.45),  // 25L, the south complex
+        ]
+        // Departures off the inner runway of a complex (`side` m to the left of its arrivals,
+        // seen landing), one every `period` s; past the shoreline they bend away by `turn`.
+        public static let departures: [Departure] = [
+            Departure(stream: 1, side: -230, period: 240, offset: 0, turn: 0.25),    // 25R, turning south over the bay
+            Departure(stream: 0, side: 230, period: 310, offset: 140, turn: -0.10),  // 24L, straight out, then north
+        ]
         public static let landingGain: Double = 34, navGain: Double = 3.2, strobeGain: Double = 40
+    }
+
+    public enum helicopters {
+        public static let navGain: Double = 2.4, beaconGain: Double = 7, strobeGain: Double = 26
+        public static let searchColor = "#e6eeff"
+        /// The police helicopter: circles each station (e, n in m, dwell in s) with its searchlight
+        /// on the ground, then flies on to the next.
+        public enum patrol {
+            public static let stations: [(e: Double, n: Double, dwell: Double)] = [(450, -2150, 125), (-1500, -3300, 100), (1100, -4700, 130), (2400, -2900, 110)]
+            public static let radius: Double = 340, orbitSpeed: Double = 27, transitSpeed: Double = 34 // m, m/s, m/s (mean over a leg)
+            public static let height: Double = 215        // m above the ground of the station
+            public static let offset: Double = 20         // s: where in its round it is at time 0
+            public static let sweep: Double = 130         // m: how far the light wanders from the middle of the orbit
+            public static let spotRadius: Double = 13, spotGain: Double = 0.26  // the patch on the ground: m, scene-linear peak
+            public static let lampRadius: Double = 0.6, beamGain: Double = 0.36 // the needle in the haze: m at the lamp, peak there
+            public static let lampGain: Double = 5, glareGain: Double = 60      // the lamp seen from the side / when it swings our way
+        }
+        /// The other one: a long loop (e, n, altitude in m above sea level) along the hills,
+        /// out to downtown and back over the flats.
+        public enum circuit {
+            public static let waypoints: [SIMD3<Double>] = [
+                SIMD3(-6200, -1700, 520), SIMD3(-2600, -1000, 500), SIMD3(900, -1350, 470), SIMD3(4600, -700, 520),
+                SIMD3(8600, -3300, 480), SIMD3(11000, -5900, 520), SIMD3(8200, -8600, 430), SIMD3(3000, -7100, 400), SIMD3(-3600, -5600, 430),
+            ]
+            public static let speed: Double = 50, offset: Double = 55, landingGain: Double = 26
+        }
+    }
+
+    /// What the lamps do to the ground and the walls (LightMap.swift). Deliberately faint: the
+    /// city stays a field of lights on black, the streets under them are only just there.
+    public enum reflections {
+        public static let ground: Float = 0.013       // albedo × gain of the pavement under the lamps
+        public static let water: Float = 0.009        // the same light on harbour water and the marina
+        public static let facade: Float = 0.017       // on the walls along the street…
+        public static let facadeHeight: Float = 13    // …fading up the facade over this height (m)
+        public static let roof: Float = 0.007         // spill onto roofs lower than the lamps
+        public static let lean: Double = 0.7          // how far the pools reach toward the viewer (forward scattering at grazing angles)
+        /// per kind: (irradiance under the lamp, radius σ of its pool in m)
+        public static let kinds: [(gain: Double, sigma: Double)] = [
+            (0.55, 6.5), // 0 street_residential
+            (0.65, 7.0), // 1 street_tertiary
+            (1.0, 8.0),  // 2 street_secondary
+            (1.1, 8.5),  // 3 street_primary
+            (1.1, 8.5),  // 4 street_trunk
+            (0.9, 9.0),  // 5 freeway_fixture
+            (0.5, 5.0),  // 6 commercial: shop fronts and neon on the sidewalk
+            (0, 0),      // 7 window_tower
+            (0, 0),      // 8 beacon
+            (0, 0),      // 9 signal
+            (0.14, 3.5), // 10 home: a porch, a lit window on the lawn
+            (0.6, 8.0),  // 11 service: parking lots
+            (0.15, 5.0), // 12 runway
+            (0.08, 4.0), // 13 taxiway
+            (1.3, 22),   // 14 apron
+            (1.3, 25),   // 15 port
+            (2.2, 40),   // 16 sports (kept apart in the map: the fields go dark when the game ends)
+        ]
+        /// the two inner levels of the map, (eMin, eMax, nMin, nMax) in m; the third is the whole city
+        public static let levels: [(e0: Double, e1: Double, n0: Double, n1: Double)] = [(-3600, 3600, -6600, 600), (-9500, 13500, -22500, 500)]
+        public static let sizes = [2048, 2048, 1024]  // texels across each level
+        public static let sports = V3(0.9, 1.0, 0.93) // floodlit turf
     }
 
     public enum house {

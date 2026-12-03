@@ -5,7 +5,7 @@
 //   --drift             start with the slow automatic pan and zoom on
 //   --heading deg  --pitch deg  --fov deg
 //   --time s            freeze the animation clock (twinkle, traffic, aircraft)
-//   --no-ui  --no-house  --no-buildings  --no-lights  --no-traffic  --no-aircraft
+//   --no-ui  --no-house  --no-buildings  --no-lights  --no-traffic  --no-aircraft  --no-helicopters  --no-reflections
 //   --no-bloom  --no-grain  --no-sway  --no-pace  --quality 0..1  --scale 0.25..1
 //   --extinction        redden and dim the lights with distance (configured in the web version, but never applied there)
 //   --data dir          data directory (default: the bundled data, or ./data)
@@ -25,7 +25,7 @@ struct Arguments {
     var fov: Double?
     var time: Double?
     var ui = true
-    var house = true, buildings = true, lights = true, traffic = true, aircraft = true
+    var house = true, buildings = true, lights = true, traffic = true, aircraft = true, helicopters = true, reflections = true
     var bloom = true, grain = true, sway = true, pace = true
     var extinction = false
     var quality: Double?
@@ -60,6 +60,8 @@ struct Arguments {
             case "--no-lights": lights = false
             case "--no-traffic": traffic = false
             case "--no-aircraft": aircraft = false
+            case "--no-helicopters": helicopters = false
+            case "--no-reflections": reflections = false
             case "--no-bloom": bloom = false
             case "--no-grain": grain = false
             case "--no-sway": sway = false
