@@ -1,0 +1,422 @@
+{
+ "origin": {
+  "lat": 52.307517,
+  "lon": 4.7624393,
+  "groundElevation": 0.0,
+  "towerHeight": 101.17,
+  "name": "Controltower Schiphol Centre",
+  "source": "OpenStreetMap node 247334421"
+ },
+ "source": {
+  "overtureRelease": "2026-11-18.0",
+  "openStreetMap": "2026-12-03T22:36:21Z",
+  "buildings": "3DBAG (near), Overture (far)",
+  "generated": "2026-12-04"
+ },
+ "lights": {
+  "file": "lights.bin",
+  "count": 416334,
+  "stride": 10,
+  "bounds": {
+   "eMin": -22000.0,
+   "eMax": 22000.0,
+   "nMin": -22000.0,
+   "nMax": 22000.0
+  },
+  "kinds": {
+   "0": "street_residential",
+   "1": "street_tertiary",
+   "2": "street_secondary",
+   "3": "street_primary",
+   "4": "street_trunk",
+   "5": "freeway_fixture",
+   "6": "commercial",
+   "7": "window_tower",
+   "8": "beacon",
+   "9": "signal",
+   "10": "home",
+   "11": "service",
+   "12": "runway_edge",
+   "13": "taxiway_edge",
+   "14": "apron_flood",
+   "15": "port",
+   "16": "sports",
+   "17": "taxiway_centre",
+   "18": "taxiway_centre_yellow",
+   "19": "runway_centre",
+   "20": "approach",
+   "21": "airfield_red",
+   "22": "threshold",
+   "23": "runway_guard",
+   "24": "papi",
+   "25": "stand_sign",
+   "26": "greenhouse",
+   "27": "sequenced_flasher",
+   "28": "obstacle",
+   "29": "stop_bar"
+  },
+  "countsByKind": {
+   "0": 51129,
+   "1": 17263,
+   "2": 37052,
+   "3": 24811,
+   "4": 8581,
+   "5": 2007,
+   "6": 63900,
+   "7": 94326,
+   "8": 6,
+   "9": 2619,
+   "10": 62997,
+   "11": 15786,
+   "12": 973,
+   "13": 3925,
+   "14": 849,
+   "15": 12154,
+   "16": 4157,
+   "17": 5913,
+   "18": 312,
+   "19": 2134,
+   "20": 1209,
+   "21": 573,
+   "22": 213,
+   "23": 268,
+   "24": 14,
+   "25": 213,
+   "26": 1764,
+   "27": 42,
+   "28": 430,
+   "29": 714
+  }
+ },
+ "paths": {
+  "file": "paths.bin",
+  "count": 1071,
+  "points": 55617,
+  "bounds": {
+   "eMin": -21998.181,
+   "eMax": 22000.33,
+   "nMin": -21996.365,
+   "nMax": 21998.7
+  },
+  "spacing": 30.0,
+  "statsByClass": {
+   "0/0": {
+    "paths": 2,
+    "points": 68,
+    "km": 2
+   },
+   "0/1": {
+    "paths": 53,
+    "points": 12346,
+    "km": 369
+   },
+   "1/0": {
+    "paths": 2,
+    "points": 40,
+    "km": 1
+   },
+   "1/1": {
+    "paths": 28,
+    "points": 3960,
+    "km": 118
+   },
+   "2/0": {
+    "paths": 101,
+    "points": 4732,
+    "km": 139
+   },
+   "2/1": {
+    "paths": 198,
+    "points": 10381,
+    "km": 305
+   },
+   "3/0": {
+    "paths": 265,
+    "points": 9957,
+    "km": 291
+   },
+   "3/1": {
+    "paths": 422,
+    "points": 14133,
+    "km": 411
+   }
+  }
+ },
+ "terrain": {
+  "encoding": "u16: elevation_m = v / 20 - 200",
+  "near": {
+   "file": "terrain_near.bin",
+   "width": 96,
+   "height": 96,
+   "eMin": -3000.0,
+   "eMax": 3000.0,
+   "nMin": -3000.0,
+   "nMax": 3000.0,
+   "metersPerPixel": 62.5
+  },
+  "mid": {
+   "file": "terrain_mid.bin",
+   "width": 176,
+   "height": 176,
+   "eMin": -22000.0,
+   "eMax": 22000.0,
+   "nMin": -22000.0,
+   "nMax": 22000.0,
+   "metersPerPixel": 250.0
+  },
+  "far": {
+   "file": "terrain_far.bin",
+   "width": 280,
+   "height": 280,
+   "eMin": -70000.0,
+   "eMax": 70000.0,
+   "nMin": -70000.0,
+   "nMax": 70000.0,
+   "metersPerPixel": 500.0
+  }
+ },
+ "buildings": {
+  "file": "buildings.bin",
+  "count": 42393,
+  "vertices": 267896,
+  "bounds": {
+   "eMin": -20761.054,
+   "eMax": 19538.541,
+   "nMin": -20834.844,
+   "nMax": 22036.852
+  },
+  "countsBySet": {
+   "near_3dbag": 27671,
+   "far_overture": 14722
+  },
+  "flags": {
+   "windows": 4452,
+   "litFacade": 21683,
+   "glazed": 18,
+   "glassRoof": 242,
+   "openDecks": 13
+  },
+  "radii": {
+   "near": 4600.0,
+   "midrise": 9000.0
+  }
+ },
+ "ground": {
+  "near": {
+   "file": "ground_near.png",
+   "size": 4096,
+   "eMin": -4600.0,
+   "eMax": 3600.0,
+   "nMin": -2900.0,
+   "nMax": 5300.0,
+   "metersPerPixel": 2.0
+  },
+  "far": {
+   "file": "ground_far.png",
+   "size": 4096,
+   "eMin": -22000.0,
+   "eMax": 22000.0,
+   "nMin": -22000.0,
+   "nMax": 22000.0,
+   "metersPerPixel": 10.74
+  },
+  "channels": "R water, G pavement (110 asphalt, 220 concrete), B white paint"
+ },
+ "airport": {
+  "file": "airport.json"
+ },
+ "landmarks": [
+  {
+   "name": "Rembrandttoren",
+   "e": 10474,
+   "n": 4112,
+   "height": 135,
+   "elevation": 0,
+   "lat": 52.3445,
+   "lon": 4.9165
+  },
+  {
+   "name": "A'DAM Toren",
+   "e": 9488,
+   "n": 8505,
+   "height": 100,
+   "elevation": 0,
+   "lat": 52.384,
+   "lon": 4.902
+  },
+  {
+   "name": "Zuidas",
+   "e": 7517,
+   "n": 3390,
+   "height": 105,
+   "elevation": 0,
+   "lat": 52.338,
+   "lon": 4.873
+  },
+  {
+   "name": "Johan Cruijff ArenA",
+   "e": 12201,
+   "n": 754,
+   "height": 70,
+   "elevation": 0,
+   "lat": 52.3143,
+   "lon": 4.9419
+  },
+  {
+   "name": "Hoofddorp",
+   "e": -4993,
+   "n": -502,
+   "height": 40,
+   "elevation": 0,
+   "lat": 52.303,
+   "lon": 4.689
+  },
+  {
+   "name": "Haarlem",
+   "e": -8528,
+   "n": 8171,
+   "height": 40,
+   "elevation": 0,
+   "lat": 52.381,
+   "lon": 4.637
+  },
+  {
+   "name": "Amstelveen",
+   "e": 6701,
+   "n": -613,
+   "height": 60,
+   "elevation": 0,
+   "lat": 52.302,
+   "lon": 4.861
+  },
+  {
+   "name": "IJmuiden (Tata Steel)",
+   "e": -11112,
+   "n": 18734,
+   "height": 80,
+   "elevation": 0,
+   "lat": 52.476,
+   "lon": 4.599
+  },
+  {
+   "name": "Leiden",
+   "e": -18318,
+   "n": -16403,
+   "height": 40,
+   "elevation": 0,
+   "lat": 52.16,
+   "lon": 4.493
+  },
+  {
+   "name": "Aalsmeer",
+   "e": -30,
+   "n": -5061,
+   "height": 20,
+   "elevation": 0,
+   "lat": 52.262,
+   "lon": 4.762
+  },
+  {
+   "name": "Westeinderplassen",
+   "e": -2885,
+   "n": -6396,
+   "height": 2,
+   "elevation": 0,
+   "lat": 52.25,
+   "lon": 4.72
+  },
+  {
+   "name": "Zandvoort",
+   "e": -15599,
+   "n": 7281,
+   "height": 30,
+   "elevation": 0,
+   "lat": 52.373,
+   "lon": 4.533
+  },
+  {
+   "name": "18R Polderbaan",
+   "e": -3448,
+   "n": 5864,
+   "height": 4,
+   "elevation": 0
+  },
+  {
+   "name": "36L Polderbaan",
+   "e": -3644,
+   "n": 2342,
+   "height": 4,
+   "elevation": 0
+  },
+  {
+   "name": "18C Zwanenburgbaan",
+   "e": -1523,
+   "n": 2655,
+   "height": 4,
+   "elevation": 0
+  },
+  {
+   "name": "36C Zwanenburgbaan",
+   "e": -1683,
+   "n": -188,
+   "height": 4,
+   "elevation": 0
+  },
+  {
+   "name": "18L Aalsmeerbaan",
+   "e": 1173,
+   "n": 959,
+   "height": 4,
+   "elevation": 0
+  },
+  {
+   "name": "36R Aalsmeerbaan",
+   "e": 1013,
+   "n": -1850,
+   "height": 4,
+   "elevation": 0
+  },
+  {
+   "name": "06 Kaagbaan",
+   "e": -1713,
+   "n": -2046,
+   "height": 4,
+   "elevation": 0
+  },
+  {
+   "name": "24 Kaagbaan",
+   "e": 988,
+   "n": -349,
+   "height": 4,
+   "elevation": 0
+  },
+  {
+   "name": "09 Buitenveldertbaan",
+   "e": -1001,
+   "n": 1020,
+   "height": 4,
+   "elevation": 0
+  },
+  {
+   "name": "27 Buitenveldertbaan",
+   "e": 2344,
+   "n": 1207,
+   "height": 4,
+   "elevation": 0
+  },
+  {
+   "name": "04 Oostbaan",
+   "e": 1436,
+   "n": -788,
+   "height": 4,
+   "elevation": 0
+  },
+  {
+   "name": "22 Oostbaan",
+   "e": 2758,
+   "n": 723,
+   "height": 4,
+   "elevation": 0
+  }
+ ]
+}

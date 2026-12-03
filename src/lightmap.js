@@ -15,7 +15,10 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 
-const SPORTS = 16;
+// The fourth channel holds the one kind of floodlight that is switched by its own rule:
+// the stadiums of Los Angeles, the apron masts of an airfield.
+const FIELD = CONFIG.airfield;
+const SPORTS = FIELD ? 14 : 16;
 // exp(−q) for q in 0…4.6, by table: the bake evaluates it some forty million times
 const EXP_N = 1024, EXP_MAX = 4.6;
 const EXP = new Float32Array(EXP_N + 1);
@@ -33,7 +36,8 @@ export const lightMapUniforms = {
   uLMFacade: { value: CONFIG.reflections.facade },
   uLMRoof: { value: CONFIG.reflections.roof },
   uLMFacadeHeight: { value: CONFIG.reflections.facadeHeight },
-  uLMSports: { value: new THREE.Vector3(0.9, 1.0, 0.93) }, // floodlit turf
+  uLMSports: { value: FIELD ? new THREE.Vector3(0.96, 0.98, 1.0) : new THREE.Vector3(0.9, 1.0, 0.93) }, // floodlit turf (or concrete)
+  uLMField: { value: FIELD ? new THREE.Vector3(FIELD.on[0], FIELD.on[1], FIELD.floodWarmup) : new THREE.Vector3() },
   // the police helicopter's searchlight on the ground (helicopters.js): x, z, radius (m), gain
   uSearch: { value: new THREE.Vector4(0, 0, 1, 0) },
   uSearchCol: { value: new THREE.Vector3(1, 1, 1) },
@@ -80,7 +84,15 @@ float lampsOn(vec2 xz) {
   float on = 1.0 - smoothstep(thr - 0.6, thr, uSunEl);
   return on * on;
 }
+${FIELD ? `
+// (here the fourth channel is the floodlights of the aprons: they come up with their masts)
+uniform vec3 uLMField;
 float sportsOn(vec2 xz) {
+  float thr = mix(uLMField.x, uLMField.y, 0.92);
+  float on = 1.0 - smoothstep(thr - uLMField.z, thr, uSunEl);
+  return on * on;
+}
+float sportsOnLA(vec2 xz) {` : `float sportsOn(vec2 xz) {`}
   float field = hash21(floor(xz / 450.0));
   float end = mix(-11.0, -17.5, fract(field * 7.7));
   float on = (1.0 - smoothstep(mix(-1.5, -3.5, field) - 0.2, mix(-1.5, -3.5, field), uSunEl)) * smoothstep(end - 0.3, end, uSunEl);
@@ -97,7 +109,7 @@ vec3 searchLight(vec2 xz) {
 }
 // the lamp light arriving at a point of the ground, in scene-linear units before albedo
 vec3 lampLight(vec2 xz) {
-  if (uSunEl > 0.35 || uLMScale.z <= 0.0) return vec3(0.0); // daylight, or no map
+  if (uSunEl > ${FIELD ? (FIELD.on[0] + 0.1).toFixed(2) : '0.35'} || uLMScale.z <= 0.0) return vec3(0.0); // daylight, or no map
   vec4 lm = lightMap(xz);
   vec3 c = lm.rgb * lampsOn(xz);
   if (lm.a > 0.0) c += uLMSports * lm.a * sportsOn(xz);
@@ -117,11 +129,13 @@ function bakeLevel(L, lamp, { e0, e1, n0, n1, W }, eye) {
     const kind = L.kind[i];
     const spec = R.kinds[kind];
     if (!spec || spec[0] <= 0) continue;
-    const sigma = spec[1];
+    let sigma = spec[1], spread = 1;
+    // (seen from a tower the texels show: a pool is drawn no smaller than one, and dimmed to match)
+    if (FIELD && sigma * sx < 1.05) { spread = (sigma * sx / 1.05) ** 2; sigma = 1.05 / sx; }
     const e = L.e[i], n = L.no[i];
     const pad = 3.2 * sigma * reach + 2 / sx;
     if (e < e0 - pad || e > e1 + pad || n < n0 - pad || n > n1 + pad) continue;
-    const gain = lamp(i, kind, c) * spec[0];
+    const gain = lamp(i, kind, c) * spec[0] * spread;
     if (gain <= 0) continue;
     const ch = kind === SPORTS ? 3 : 0;
     const lum = 0.3 * c[0] + 0.5 * c[1] + 0.2 * c[2];

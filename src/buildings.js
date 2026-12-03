@@ -5,7 +5,7 @@
 // perspective as the terrain.
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
-import { U, CURVE, NOISE, SKY } from './glsl.js';
+import { U, CURVE, NOISE, SKY, srgbHexToLinear } from './glsl.js';
 import { groundUniforms } from './terrain.js';
 import { LIGHTMAP, lightMapUniforms } from './lightmap.js';
 
@@ -38,13 +38,25 @@ function cleanRing(ring) {
   return pts;
 }
 
+// A scene may light its facades (config.buildings.facades; flags in buildings.bin): rows of
+// windows, the glass of a terminal from end to end, the decks of a car park, a greenhouse roof.
+const FAC = CONFIG.buildings.facades;
+
 const VERT = /* glsl */ `
+  ${FAC ? '#define FACADES' : ''}
   ${CURVE}
   attribute vec4 aNrm;     // xyz normal, w per-building tone (0..1)
   attribute float aGround; // ground elevation under the building
   varying vec3 vWorld, vNormal;
   varying float vTone, vH;
+#ifdef FACADES
+  attribute vec3 aFac;     // metres along the wall, flags, height of the body
+  varying vec3 vFac;
+#endif
   void main() {
+#ifdef FACADES
+    vFac = aFac;
+#endif
     vWorld = position;
     vNormal = aNrm.xyz;
     vTone = aNrm.w;
@@ -53,6 +65,7 @@ const VERT = /* glsl */ `
   }`;
 
 const FRAG = /* glsl */ `
+  ${FAC ? '#define FACADES' : ''}
   ${NOISE}
   ${SKY}
   ${LIGHTMAP}
@@ -65,6 +78,80 @@ const FRAG = /* glsl */ `
   uniform float uHasDensity;
   varying vec3 vWorld, vNormal;
   varying float vTone, vH;
+#ifdef FACADES
+  varying vec3 vFac;
+  uniform vec4 uFacGain;   // windows, terminal glass, car-park decks, greenhouse roof
+  uniform vec2 uFacGrid;   // storey height, bay width (m)
+  uniform vec3 uFacWarm, uFacCool;
+  float duskOn(float thr, float w) { return 1.0 - smoothstep(thr - w, thr, uSunEl); }
+  // what a wall or a roof gives off by itself
+  vec3 facade(float side, float up, float h) {
+    int fl = int(vFac.y + 0.5);
+    float H = vFac.z, along = vFac.x;
+    float seed = vTone * 61.0 + 1.0;
+    vec3 e = vec3(0.0);
+    if (side > 0.5) {
+      if ((fl & 4) != 0) {
+        // terminal and piers: glass from end to end above the apron level, the lounges behind it
+        float y0 = min(4.6, H * 0.4), y1 = H - 1.1;
+        float band = smoothstep(y0, y0 + 0.25, h) * (1.0 - smoothstep(y1 - 0.25, y1, h));
+        float fwA = fwidth(along) , fwH = fwidth(h);
+        float post = mix(smoothstep(0.0, 0.10 + fwA, abs(fract(along / 1.5) - 0.5) * 1.5), 0.88, smoothstep(0.3, 0.9, fwA));
+        float mid = (y0 + y1) * 0.5;
+        float slab = mix(smoothstep(0.0, 0.22 + fwH, abs(h - mid)), 0.92, smoothstep(0.4, 1.2, fwH));
+        // behind the glass: lounges of different brightness, the ceiling lights high in each
+        // storey, people and furniture dark against them lower down
+        float storey = step(mid, h), y = h > mid ? (h - mid) / max(y1 - mid, 0.5) : (h - y0) / max(mid - y0, 0.5);
+        float bay = hash21(vec2(floor(along / 9.0), seed + storey * 5.0));
+        float room = (0.35 + 1.1 * bay * bay) * (0.55 + 0.75 * vnoise2(vec2(along / 23.0, seed + storey)));
+        room *= mix(0.55, 1.25, smoothstep(0.1, 0.9, y));
+        float clutter = vnoise2(vec2(along / 0.7, seed * 2.0 + storey * 3.0)) * vnoise2(vec2(along / 2.9, seed));
+        room *= 1.0 - 0.75 * smoothstep(0.22, 0.5, clutter) * (1.0 - smoothstep(0.25, 0.6, y)) * (1.0 - smoothstep(0.2, 0.7, fwA));
+        vec3 tone = mix(uFacCool, uFacWarm, vnoise2(vec2(along / 26.0, seed * 3.0)));
+        e = tone * uFacGain.y * band * post * slab * room * duskOn(2.5, 1.0);
+      } else if ((fl & 16) != 0) {
+        // a car park: open decks under cool tube light, the parapets dark
+        float fy = fract(h / 3.0);
+        float fwH = fwidth(h / 3.0);
+        float deck = mix(smoothstep(0.36, 0.42, fy) * (1.0 - smoothstep(0.9, 0.96, fy)), 0.5, smoothstep(0.3, 0.9, fwH));
+        float col = 0.75 + 0.25 * step(0.08, abs(fract(along / 7.5) - 0.5));
+        e = uFacCool * uFacGain.z * deck * col * step(h, H - 0.4) * duskOn(-0.5, 1.5);
+      } else if ((fl & 2) != 0) {
+        // windows: a grid of bays and storeys, some of them lit — more as the evening comes
+        vec2 g = vec2(along / uFacGrid.y, h / uFacGrid.x);
+        vec2 cell = floor(g), f = fract(g);
+        float r = hash21(cell + seed), r2 = hash21(cell * 1.7 + seed + 9.0);
+        float tall = step(13.0, H);
+        float share = mix(0.30, mix(0.12, 0.5, fract(seed * 0.37)), tall);       // homes; offices differ a lot
+        float lit = step(r, share) * duskOn(mix(1.2, -7.0, r2), 0.15);
+        lit *= step((cell.y + 1.0) * uFacGrid.x, H + 0.4) * step(0.9, h + 0.9);   // not above the eaves
+        vec2 fw = fwidth(g);
+        vec2 a = smoothstep(vec2(0.18, 0.30) - fw, vec2(0.18, 0.30) + fw, f) * (1.0 - smoothstep(vec2(0.82, 0.74) - fw, vec2(0.82, 0.74) + fw, f));
+        float win = a.x * a.y * lit * (0.55 + 0.9 * r2);
+        // too far to tell the windows apart: their mean
+        float mean = share * 0.28 * duskOn(-2.9, 4.0) * step(h, H - 0.5);
+        float blur = smoothstep(0.35, 0.9, max(fw.x, fw.y));
+        vec3 tone = mix(uFacWarm, uFacCool, tall * step(0.45, fract(seed * 1.91)) * 0.85 + 0.15 * r);
+        e = tone * uFacGain.x * mix(win, mean, blur);
+      }
+    } else if ((fl & 4) != 0 && up > 0.5) {
+      // the roof of a terminal: rows of skylights over the halls, faintly lit from below
+      vec2 g = vWorld.xz * mat2(0.829, 0.559, -0.559, 0.829) / vec2(8.0, 13.0);   // (Schiphol's piers lie every way: any grid will do)
+      vec2 cell = floor(g), f = fract(g);
+      vec2 fw = fwidth(g);
+      float lit = step(0.7, hash21(cell + seed)) * step(H, 30.0);
+      vec2 a = smoothstep(vec2(0.3, 0.2) - fw, vec2(0.3, 0.2) + fw, f) * (1.0 - smoothstep(vec2(0.7, 0.8) - fw, vec2(0.7, 0.8) + fw, f));
+      float sky = mix(a.x * a.y * lit, 0.06, smoothstep(0.3, 0.8, max(fw.x, fw.y)));
+      e = mix(uFacCool, uFacWarm, hash21(cell * 1.3 + seed)) * uFacGain.y * 0.1 * sky * (0.4 + hash21(cell + 4.0)) * duskOn(1.5, 1.0);
+    } else if ((fl & 8) != 0 && up > 0.5 && fract(seed * 0.618) < 0.34) {
+      // a greenhouse under assimilation light: the roof glows, ridge by ridge
+      float ridge = 0.72 + 0.28 * abs(sin(dot(vWorld.xz, vec2(0.78, 0.62)) * 0.785));
+      vec3 tone = fract(seed * 2.7) < 0.25 ? vec3(1.0, 0.42, 0.72) : vec3(1.0, 0.63, 0.25);
+      e = tone * uFacGain.w * ridge * duskOn(1.5, 0.6);
+    }
+    return e;
+  }
+#endif
   void main() {
     vec3 v = vWorld - uCamPos;
     float d = length(v);
@@ -101,6 +188,9 @@ const FRAG = /* glsl */ `
          * uLightsVis * (1.0 + 2.0 * uToneVar * (vTone * 2.0 - 1.0));
     // the helicopter's searchlight crosses roofs and walls as it crosses the street
     col += searchLight(vWorld.xz) * (up + 0.45 * side) * (1.0 + 3.0 * uToneVar * (vTone * 2.0 - 1.0));
+#ifdef FACADES
+    col += facade(side, up, h);
+#endif
     // the same aerial perspective as the terrain
     float f = 1.0 - exp(-d / uHazeLen);
     vec3 hz = hazeColor(dir);
@@ -137,12 +227,14 @@ export function createBuildings(volumes, terrain, camE = 0, camN = 0) {
     const bottom = vol.base > 0 ? gmin + vol.base : gmin - B.sink;
     const key = `${Math.floor(ce / CH)},${Math.floor(cn / CH)}`;
     let c = chunks.get(key);
-    if (!c) chunks.set(key, (c = { pos: [], nrm: [], gnd: [], idx: [] }));
+    if (!c) chunks.set(key, (c = { pos: [], nrm: [], gnd: [], idx: [], fac: [] }));
     const tone = Math.round(R() * 127);
-    const push = (x, y, z, nx, ny, nz) => {
+    let along = 0;
+    const push = (x, y, z, nx, ny, nz, s = 0) => {
       c.pos.push(x, y, z);
       c.nrm.push(Math.round(nx * 127), Math.round(ny * 127), Math.round(nz * 127), tone);
       c.gnd.push(gmin);
+      if (FAC) c.fac.push(s, vol.flags, vol.top - Math.max(vol.base, 0));
       return c.pos.length / 3 - 1;
     };
     // walls: one quad per edge, outward normal (CCW ring → outward is to the right of a→b)
@@ -151,8 +243,9 @@ export function createBuildings(volumes, terrain, camE = 0, camN = 0) {
       const de = be - ae, dn = bn - an, len = Math.hypot(de, dn);
       if (len < 0.05) continue;
       const nx = dn / len, nz = de / len; // three.js: x = e, z = −n → normal (dn, 0, de)/len
-      const a0 = push(ae, bottom, -an, nx, 0, nz), b0 = push(be, bottom, -bn, nx, 0, nz);
-      const a1 = push(ae, top, -an, nx, 0, nz), b1 = push(be, top, -bn, nx, 0, nz);
+      const a0 = push(ae, bottom, -an, nx, 0, nz, along), b0 = push(be, bottom, -bn, nx, 0, nz, along + len);
+      const a1 = push(ae, top, -an, nx, 0, nz, along), b1 = push(be, top, -bn, nx, 0, nz, along + len);
+      along += len;
       c.idx.push(a0, b0, b1, a0, b1, a1);
       tris += 2;
     }
@@ -175,6 +268,11 @@ export function createBuildings(volumes, terrain, camE = 0, camN = 0) {
     uFacadeLift: { value: B.facadeLift }, uGlowHeight: { value: B.glowHeight },
     uGlowGain: { value: B.glowGain }, uRim: { value: B.topLight }, uLampFill: { value: B.lampFill }, uRoofFill: { value: B.roofFill },
   };
+  if (FAC) Object.assign(uniforms, {
+    uFacGain: { value: new THREE.Vector4(FAC.gain, FAC.glazed, FAC.decks, FAC.glassRoof) },
+    uFacGrid: { value: new THREE.Vector2(FAC.floor, FAC.bay) },
+    uFacWarm: { value: new THREE.Vector3(...srgbHexToLinear(FAC.warm)) }, uFacCool: { value: new THREE.Vector3(...srgbHexToLinear(FAC.cool)) },
+  });
   const mat = new THREE.ShaderMaterial({
     uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide,
     // pushed back a hair so window points on the facade plane always win
@@ -185,6 +283,7 @@ export function createBuildings(volumes, terrain, camE = 0, camN = 0) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3));
     geo.setAttribute('aNrm', new THREE.BufferAttribute(new Int8Array(c.nrm), 4, true));
     geo.setAttribute('aGround', new THREE.Float32BufferAttribute(c.gnd, 1));
+    if (FAC) geo.setAttribute('aFac', new THREE.Float32BufferAttribute(c.fac, 3));
     geo.setIndex(new THREE.BufferAttribute(new Uint32Array(c.idx), 1));
     geo.computeBoundingSphere();
     // earth curvature moves far chunks down; widen the bounds so culling stays conservative

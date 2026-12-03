@@ -33,7 +33,8 @@
   #panel .row { display: flex; align-items: center; gap: 4px; height: 30px; white-space: nowrap; }
   #panel .row > span { width: 6.4em; color: var(--ink-dim); }
   #panel button { letter-spacing: inherit; text-transform: inherit; padding: 4px 6px; margin-right: 4px; border-bottom: 1px solid transparent; }
-  #panel button:hover { color: var(--ink); }
+  #panel button:hover, #panel a:hover { color: var(--ink); }
+  #panel a { color: rgba(236, 228, 214, 0.66); text-decoration: none; padding: 4px 6px; margin-right: 4px; }
   #panel button.on { color: #f4ecdc; border-bottom-color: rgba(236, 228, 214, 0.7); }
   #panel output { padding: 4px 6px; color: rgba(236, 228, 214, 0.66); font-variant-numeric: tabular-nums; }
   #panel kbd { font: inherit; margin-left: auto; padding: 0 10px 0 22px; color: rgba(236, 228, 214, 0.34); }
@@ -71,6 +72,7 @@
     <div class="row"><span>Show</span><button data-act="house">house</button><button data-act="buildings">buildings</button><button data-act="reflections" title="The street lamps' light on the pavement and the walls">reflections</button><kbd>H · B · L</kbd></div>
     <div class="row"><span>Frames</span><button data-act="steady" title="Draw at an even rate the renderer can hold, instead of on every display refresh">steady</button><output id="fps">–</output></div>
     <div class="row"><span>Screen</span><button data-act="fullscreen">fullscreen</button><button data-act="close">close</button><kbd>F · C</kbd></div>
+    <div class="row"><span>Elsewhere</span><a href="./schiphol.html" title="Dusk over Schiphol from its control tower">Schiphol Tower</a></div>
     <div class="row"><span>About</span><button data-act="credits">credits</button><kbd>I</kbd></div>
   </div>
   <div id="credits" class="ui" role="dialog" aria-modal="true" aria-labelledby="credits-title">

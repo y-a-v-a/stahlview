@@ -79,7 +79,8 @@ export class LookControls {
   }
   clampAngles() {
     // soft limits: the heading range is a little wider when zoomed in
-    this.heading = clamp(this.heading, C.headingMin, C.headingMax);
+    if (C.headingWrap) this.heading = ((this.heading % 360) + 360) % 360;
+    else this.heading = clamp(this.heading, C.headingMin, C.headingMax);
     this.pitch = clamp(this.pitch, C.pitchMin, C.pitchMax);
   }
   // The hand always wins: drift stops dead and picks up again, from wherever
@@ -97,7 +98,9 @@ export class LookControls {
     const tz = 0.5 * Math.log(D.fov[0] * D.fov[1]) + 0.5 * Math.log(D.fov[1] / D.fov[0])
       * (0.7 * Math.sin(w * t / 197 + 2.4) + 0.3 * Math.sin(w * t / 89 + 0.3));
     const cap = this.fov * D.panSpeed, ease = 1 - Math.exp(-dt / D.inertia);
-    this.dvh += (clamp((th - this.heading) * D.pull, -cap, cap) - this.dvh) * ease;
+    // (a view that turns all the way round goes to its target the short way)
+    const dh = C.headingWrap ? ((th - this.heading + 540) % 360 + 360) % 360 - 180 : th - this.heading;
+    this.dvh += (clamp(dh * D.pull, -cap, cap) - this.dvh) * ease;
     this.dvp += (clamp((tp - this.pitch) * D.pull, -cap, cap) - this.dvp) * ease;
     this.dvz += (clamp((tz - Math.log(this.targetFov)) * D.pull, -D.zoomSpeed, D.zoomSpeed) - this.dvz) * ease;
     this.heading += this.dvh * dt; this.pitch += this.dvp * dt;

@@ -107,6 +107,7 @@ export function createTraffic(paths, terrain, density = 1, withPools = true) {
     uniforms,
     vertexShader: /* glsl */ `
       ${pool ? '#define POOL' : ''}
+      ${CONFIG.airfield ? '#define POOL_NEAR' : ''}
       ${halo ? '#define HALO' : ''}
       ${CURVE}
       ${NOISE}
@@ -195,6 +196,9 @@ export function createTraffic(paths, terrain, density = 1, withPools = true) {
         float kx = max(uMinSigma / sx, 1.0), ky = max(0.5 * uDpr / sy, 1.0);
         float sigma = sx * kx;
         float vis = uLightsVis * uLightsVis * (1.0 - smoothstep(0.55 * uPool.w, uPool.w, d));
+#ifdef POOL_NEAR
+        vis *= 1.0 - smoothstep(6.0, 10.0, sigma);               // (seen from close above, the patch outgrows its sprite)
+#endif
         vColor = uHead * (uPool.x / (kx * ky)) * extinction(d) * vis * uTrafficOn * ends;
         vec4 mv = viewMatrix * vec4(wp, 1.0);
         gl_Position = projectionMatrix * pullForward(mv, sy * ky, d, uCamPos.y - wp.y);

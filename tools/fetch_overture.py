@@ -43,10 +43,22 @@ THEMES = {
                         "geometry", "bbox"]),
     "land_use": ("base", "land_use",
                  ["id", "names", "subtype", "class", "surface", "source_tags", "geometry", "bbox"]),
+    # (not used by the Los Angeles pipeline; tools/schiphol/ draws its ground map from it)
+    "water": ("base", "water",
+              ["id", "names", "subtype", "class", "is_salt", "is_intermittent", "source_tags", "geometry", "bbox"]),
 }
+DEFAULT_THEMES = ["segment", "building", "building_part", "place", "infrastructure", "land_use"]
 
 OUT = os.path.join(CACHE, "overture")
 os.makedirs(OUT, exist_ok=True)
+
+
+def set_region(lon_min, lon_max, lat_min, lat_max, out_dir):
+    """Fetch another region into another cache directory (used by tools/schiphol/)."""
+    global XMIN, XMAX, YMIN, YMAX, OUT
+    XMIN, XMAX, YMIN, YMAX = lon_min - 0.01, lon_max + 0.01, lat_min - 0.01, lat_max + 0.01
+    OUT = out_dir
+    os.makedirs(OUT, exist_ok=True)
 
 
 def s3():
@@ -133,5 +145,5 @@ def fetch(theme):
 
 
 if __name__ == "__main__":
-    for th in (sys.argv[1:] or list(THEMES)):
+    for th in (sys.argv[1:] or DEFAULT_THEMES):
         fetch(th)

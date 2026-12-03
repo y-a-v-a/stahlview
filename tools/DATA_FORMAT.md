@@ -162,3 +162,51 @@ generated from exactly these volumes, on facades facing the origin.
 - Commercial (6) and home (10) lights that fell inside a volume (between its
   base and top) are moved onto the nearest facade (+0.3 m outward) and capped
   below the roof, so the bodies don't swallow them.
+
+## Schiphol (`data/schiphol/`)
+
+The second piece uses the same files with these additions. A renderer that does not know
+them can still draw the data set: the extra light kinds and bytes are simply more of the same.
+
+- `meta.origin` is the control tower: `groundElevation` 0, `towerHeight` (m). There is no `house`.
+- `lights.bounds` and `paths.bounds` are the whole square around the tower (no north cutoff).
+- `lights.stride` is **10**: each record has two more bytes, `group` and `phase`. Both are 0
+  for ordinary lights. For an airfield light, `(group − 1) / 254` is its place in the order
+  in which the field is switched on (0 first, 1 last), and `(phase − 1) / 254` its phase: the
+  position of a sequenced flasher in its run, which lamp of a pair of guard lights it is.
+  `weight` of an airfield light already includes how much of its beam reaches the tower.
+- Light kinds beyond 16:
+
+  | kind | | colour |
+  |---|---|---|
+  | 12 | runway edge | white |
+  | 13 | taxiway edge | blue |
+  | 14 | apron floodlight (three to a mast) | white, some sodium |
+  | 17 | taxiway centre line | green |
+  | 18 | taxiway centre line on a runway exit | yellow |
+  | 19 | runway centre line, touchdown zone | white |
+  | 20 | approach lights | white |
+  | 21 | runway end, approach side rows, the red of a centre line's last 900 m | red |
+  | 22 | threshold | green |
+  | 23 | runway guard lights (flashing in turn) | yellow |
+  | 24 | PAPI | red and white |
+  | 25 | stand displays and lamps | amber, white |
+  | 26 | greenhouse under assimilation lighting | sodium, pink |
+  | 27 | sequenced flasher of an approach system | white |
+  | 28 | obstacle light (masts, tall buildings) | red |
+  | 29 | stop bar | red |
+
+- `terrain_*.bin` are level ground at 0 m (value 4000).
+- `meta.ground.{near,far}`: two RGB images (`file`, `size`, `eMin`…`nMax`), row 0 = north.
+  R water, G pavement (0 grass, ~110 asphalt, ~220 concrete), B white paint (`near` only).
+  `near` is the airfield at 2 m per texel, `far` the whole square.
+- `buildings.bin` flags: bit 0 has window lights (kind 7 points) · bit 1 lit windows drawn on
+  the facade · bit 2 glazed from end to end (terminal, piers) · bit 3 glass roof (greenhouse)
+  · bit 4 open decks (car park).
+- `meta.airport.file` → `airport.json`:
+  `nodes` `[e, n]` · `edges` `[a, b, kind]` (0 taxiway, 1 taxilane, 2 stand lead-in line,
+  3 runway centre line) · `runways` (`ref`, `width`, `length`, `a`, `axis`, `ends[]` with
+  `des`, `thr`, `pav`, `hdg`; `nodes` and `exits` as `[node, metres from a]`) · `stands`
+  (`ref`, `path` of nodes from the taxilane to the nose position, `length`) · `holds`
+  (node → runway) · `service` (apron service roads as flat `[e, n, …]` polylines).
+

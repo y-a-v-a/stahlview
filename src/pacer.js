@@ -30,6 +30,7 @@
 // not a GL fence (at a relaxed pace the GPU clocks down and finishes later than it could).
 // The level in use is remembered per window size, so the next visit starts there.
 
+import { CONFIG } from './config.js';
 const MIN_PERIOD = 11;        // ms: never draw faster than ~90 fps
 const SLOW_ENOUGH = 25;       // ms: the ladder ends with the first period this long (below that, main.js thins the lights)
 const WINDOW = 1200;          // ms of frames per judgement
@@ -40,7 +41,7 @@ const SETTLE = 1500;          // ms after a change of level before judging again
 const CLIMB_AFTER = 30000;    // ms of clean running before one level up is tried; doubles after each failed try…
 const CLIMB_MAX = 600000;     // …up to this
 const REMEMBER_DAYS = 7;
-const STORE = 'stahlview.pacer';
+const STORE = `${CONFIG.scene.log}.pacer`; // per piece: they do not cost the same
 
 const quantile = (a, q) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
 
