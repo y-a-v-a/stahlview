@@ -19,7 +19,7 @@ export const groundUniforms = {
   uHorizonFeather: { value: CONFIG.atmosphere.horizonFeather },
   ...(GM ? {
     uGndNear: { value: null }, uGndFar: { value: null },
-    uGndNearB: { value: new THREE.Vector4(0, 0, 1, 1) }, uGndFarB: { value: new THREE.Vector4(0, 0, 1, 1) }, // eMin, nMin, 1/width, 1/height (m)
+    uGndNearB: { value: new THREE.Vector4(0, 0, 1, 1) }, uGndFarB: { value: new THREE.Vector4(0, 0, 1, 1) }, // eMin, nMax, 1/width, −1/height (m)
     uGndGrass: { value: v3(GM.grass) }, uGndAsphalt: { value: v3(GM.asphalt) }, uGndConcrete: { value: v3(GM.concrete) }, uGndPaint: { value: v3(GM.paint) },
     uGndWet: { value: GM.wet ?? 0 },
   } : {}),
@@ -36,7 +36,8 @@ export function setGroundMaps(meta, images, anisotropy = 1) {
     t.needsUpdate = true;
     groundUniforms[name].value = t;
     const g = meta.ground[k];
-    groundUniforms[`${name}B`].value.set(g.eMin, g.nMin, 1 / (g.eMax - g.eMin), 1 / (g.nMax - g.nMin));
+    // (row 0 of the image is its north edge: v runs south)
+    groundUniforms[`${name}B`].value.set(g.eMin, g.nMax, 1 / (g.eMax - g.eMin), -1 / (g.nMax - g.nMin));
   }
 }
 

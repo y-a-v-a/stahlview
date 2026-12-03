@@ -133,7 +133,7 @@ export function createAirport(data, startTime = 0) {
   // ---- stands ----
   const stands = data.stands.filter((s) => s.path.length >= 2).map((s, i) => {
     const pts = s.path.map((n) => nodes[n]);
-    return { i, ref: s.ref, entry: s.path[0], pts, nose: pts[pts.length - 1], taken: false, length: s.length, near: [] };
+    return { i, ref: s.ref, entry: s.path[0], pts, nose: pts[pts.length - 1], taken: false, near: [] };
   });
   // Many positions have two or three lead-in lines (one wide-body, or two narrow ones):
   // a stand is free only if the aircraft would clear its neighbours.
@@ -160,7 +160,7 @@ export function createAirport(data, startTime = 0) {
     const ac = {
       id: serial++, type, livery: livery(), seed: rnd(), state: GONE,
       x: 0, y: 0, alt: 0, hx: 0, hy: 1, v: 0, px: 0, py: 0, palt: 0, phx: 0, phy: 1,
-      path: null, s: 0, stand: null, rw: null, d: 0, timer: 0, stuck: 0, ghost: -1, born: 0, fade: 1,
+      path: null, s: 0, stand: null, rw: null, d: 0, timer: 0, stuck: 0, ghost: -1,
     };
     fleet.push(ac);
     return ac;
@@ -206,7 +206,7 @@ export function createAirport(data, startTime = 0) {
     reserve(plan.edges, 1);
     const ac = newAircraft(type);
     ac.state = APPROACH; ac.rw = rw; ac.stand = stand; ac.exit = exit; ac.plan = plan;
-    ac.d = A.finalLength; ac.v = type.vApp * 1.12; ac.born = T;
+    ac.d = A.finalLength; ac.v = type.vApp * 1.12;
     ac.hx = rw.dx; ac.hy = rw.dy;
     ac.x = rw.thr[0] - rw.dx * ac.d; ac.y = rw.thr[1] - rw.dy * ac.d; ac.alt = ac.d * Math.tan(A.glide * D2R);
   }

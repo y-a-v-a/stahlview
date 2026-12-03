@@ -64,8 +64,7 @@ export async function loadData(dir, onProgress, withBuildings = true) {
   if (meta.ground) {
     for (const k of ['near', 'far']) {
       const blob = await (await fetch(`${dir}/${meta.ground[k].file}`)).blob();
-      // (row 0 of the file is the north edge; flipped, so that v runs north like the light maps)
-      extras[`ground_${k}`] = await createImageBitmap(blob, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      extras[`ground_${k}`] = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     }
   }
   if (meta.airport?.file) extras.airport = await (await fetch(`${dir}/${meta.airport.file}`)).json();
