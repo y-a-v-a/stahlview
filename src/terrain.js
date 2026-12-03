@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { U, CURVE, SKY, NOISE } from './glsl.js';
+import { LIGHTMAP, lightMapUniforms } from './lightmap.js';
 
 export const groundUniforms = {
   uGroundGlow: { value: new THREE.Vector3(...CONFIG.atmosphere.groundGlow) },
@@ -30,6 +31,7 @@ const VERT = /* glsl */ `
 const FRAG = /* glsl */ `
   ${NOISE}
   ${SKY}
+  ${LIGHTMAP}
   uniform vec3 uCamPos;
   uniform float uHazeLen, uLightsVis, uTime;
   uniform vec3 uGroundGlow;
@@ -72,8 +74,14 @@ const FRAG = /* glsl */ `
       dens *= step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
       ground += uGroundGlow * dens * dens * uLightsVis;
     }
-    vec3 col = ground;
-    if (vElev <= 0.3) col = oceanColor(dir, d);
+    // the pools of the street lamps on the pavement (lightmap.js)
+    vec3 lamps = lampLight(vWorld.xz) * uLightsVis;
+    vec3 col = ground + lamps * uLMGround + searchLight(vWorld.xz) * (0.6 + 0.8 * vnoise2(vWorld.xz / 9.0));
+    if (vElev <= 0.3) {
+      // on water the same light lies as a broken, slowly moving sheen
+      float ripple = 0.55 + 0.9 * vnoise2(vWorld.xz / 14.0 + vec2(uTime * 0.11, -uTime * 0.07)) * vnoise2(vWorld.xz / 47.0 - uTime * 0.03);
+      col = oceanColor(dir, d) + lamps * uLMWater * ripple;
+    }
     float f = 1.0 - exp(-d / uHazeLen);
     // layered aerial perspective: near haze is thin and cool, far haze pale and luminous,
     // so successive ridges step back in value
@@ -117,7 +125,7 @@ function buildLevel(grid, inner, offset) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(new THREE.BufferAttribute(idx.length > 65535 * 3 ? new Uint32Array(idx) : new Uint32Array(idx), 1));
   const mat = new THREE.ShaderMaterial({
-    uniforms: { ...U, ...groundUniforms },
+    uniforms: { ...U, ...groundUniforms, ...lightMapUniforms },
     vertexShader: VERT, fragmentShader: FRAG,
     polygonOffset: offset > 0, polygonOffsetFactor: offset, polygonOffsetUnits: offset * 4,
   });
@@ -149,7 +157,7 @@ export function createTerrain(terrain) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { ...U, ...groundUniforms }, vertexShader: VERT, fragmentShader: FRAG,
+    uniforms: { ...U, ...groundUniforms, ...lightMapUniforms }, vertexShader: VERT, fragmentShader: FRAG,
     polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 16,
   });
   const apron = new THREE.Mesh(geo, mat);

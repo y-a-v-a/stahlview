@@ -113,6 +113,7 @@ uniform float uTime, uLightsVis, uFocal, uDpr;
 uniform vec3 uExt;
 uniform vec2 uRes;
 uniform float uMinSigma, uMaxSigma, uFarFalloff, uNearExp, uNearKnee;
+uniform vec4 uNearGrow; // halo of close lights: start (m), exponent, max size factor, gain
 uniform float uTwAmp, uTwRange, uTwChroma, uShimmer, uWaveScale, uTwCoherent;
 uniform vec2 uWind;
 
@@ -163,6 +164,19 @@ float spriteSigma(float sigmaWorld, float d, out float energy) {
   }
   return s;
 }
+
+// Really close lights get a second sprite, drawn only for the few thousand lamps on the
+// hillside under the house (lights.js, traffic.js): a wide soft glow around the dab, which
+// grows toward the lamp's true size as it comes nearer. Keeping it out of the main pass
+// keeps that pass — a million sprites — exactly as cheap as it was.
+float haloSigma(float sigmaWorld, float d, float grow, out float energy) {
+  float sTrue = sigmaWorld * uFocal / max(d, 1.0);
+  float cap = uMaxSigma * (1.0 + grow * (min(pow(max(uNearGrow.x / max(d, 1.0), 1.0), uNearGrow.y), uNearGrow.z) - 1.0));
+  float s = clamp(sTrue, uMaxSigma, cap);
+  float b = max(sTrue / s - 1.0, 0.0);
+  energy = uNearGrow.w * (1.0 + b / (1.0 + b / uNearKnee)) * smoothstep(1.0, 1.6, s / uMaxSigma);
+  return s;
+}
 `;
 
 // Gaussian dab, shared fragment code. vSigma in px, vSize = point size in px.
@@ -200,6 +214,7 @@ export function lightCommonUniforms() {
     uFarFalloff: { value: c.lights.farFalloff },
     uNearExp: { value: c.lights.nearExp },
     uNearKnee: { value: c.lights.nearKnee },
+    uNearGrow: { value: new THREE.Vector4(c.lights.nearGrowStart, c.lights.nearGrowExp, c.lights.nearGrowMax, c.lights.nearHalo) },
     uTwAmp: { value: c.twinkle.amplitude },
     uTwRange: { value: c.twinkle.range },
     uTwChroma: { value: c.twinkle.chroma },

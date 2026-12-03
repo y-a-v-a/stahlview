@@ -16,22 +16,25 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { U, CLOCK_BLOCK, CURVE, NOISE, LIGHT_COMMON, SPRITE_FRAG, lightCommonUniforms, srgbHexToLinear } from './glsl.js';
 
-export function createTraffic(paths, terrain, density = 1) {
+export function createTraffic(paths, terrain, density = 1, withPools = true) {
   const TW = 2048;
   const totalPts = paths.reduce((s, p) => s + p.pts.length / 2, 0);
   const TH = Math.max(1, Math.ceil(totalPts / TW));
   const tex = new Float32Array(TW * TH * 4);
   const C = CONFIG.traffic;
-  const cars = []; // [start, count, length, dir, phase, speed, lane, rand, cls, waves, wavePhase, waveAmp, fade]
+  const cars = []; // [start, count, length, dir, phase, speed, lane, rand, cls, waves, wavePhase, waveAmp, fade, nearest]
   let rnd = 12345;
   const R = () => ((rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0) / 4294967296);
   let o = 0;
+  const [eyeE, eyeN] = CONFIG.camera.position;
   for (const p of paths) {
     const n = p.pts.length / 2;
     const start = o;
     let len = 0, pe = p.pts[0], pn = p.pts[1];
+    let nearest = Infinity; // how close this road comes to the house
     for (let k = 0; k < n; k++, o++) {
       const e = p.pts[k * 2], no = p.pts[k * 2 + 1];
+      nearest = Math.min(nearest, Math.hypot(e - eyeE, no - eyeN));
       len += Math.hypot(e - pe, no - pn); pe = e; pn = no;
       tex[o * 4] = e; tex[o * 4 + 1] = terrain.height(e, no) + 1.2; tex[o * 4 + 2] = -no; tex[o * 4 + 3] = len;
     }
@@ -52,7 +55,7 @@ export function createTraffic(paths, terrain, density = 1) {
       const count = Math.round((len / 1000) * spec.density * density * (0.7 + 0.6 * R()));
       for (let c = 0; c < count; c++) {
         const lane = 2.2 + Math.floor(R() * spec.lanes) * 3.6 + (p.flags & 1 ? -1.8 * spec.lanes : 0);
-        cars.push([start, n, len, dir, R(), spec.speed[0] + (spec.speed[1] - spec.speed[0]) * R(), lane, R(), cls, waves, wavePhase, waveAmp, fade]);
+        cars.push([start, n, len, dir, R(), spec.speed[0] + (spec.speed[1] - spec.speed[0]) * R(), lane, R(), cls, waves, wavePhase, waveAmp, fade, nearest]);
       }
     }
   }
@@ -64,42 +67,54 @@ export function createTraffic(paths, terrain, density = 1) {
   pathTex.minFilter = pathTex.magFilter = THREE.NearestFilter;
   pathTex.needsUpdate = true;
 
-  const N = cars.length;
-  const aPath = new Float32Array(N * 4), aCar = new Float32Array(N * 4), aWave = new Float32Array(N * 4);
-  const aStep = new Uint32Array(N * 2);
   const blockStep = (rate) => { const c = CLOCK_BLOCK * Math.fround(rate); return Math.round((c - Math.floor(c)) * 4294967296) >>> 0; };
-  cars.forEach((c, i) => {
-    aPath.set([c[0], c[1], c[2], c[3]], i * 4);
-    aCar.set([c[4], c[5], c[6], c[7] + c[8]], i * 4); // w: rand in fract, class in integer part
-    aWave.set([c[9], c[10], c[11], c[12]], i * 4);
-    // cycles gained per clock block, as 32-bit fractions: [flow, waves]
-    aStep[i * 2] = blockStep(c[5] / c[2]);
-    aStep[i * 2 + 1] = blockStep(c[9] * C.waveSpeed / c[2]);
-  });
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); // unused, sizes the draw
-  geo.setAttribute('aPath', new THREE.BufferAttribute(aPath, 4));
-  geo.setAttribute('aCar', new THREE.BufferAttribute(aCar, 4));
-  geo.setAttribute('aWave', new THREE.BufferAttribute(aWave, 4));
-  geo.setAttribute('aStep', new THREE.BufferAttribute(aStep, 2)); // integer attribute (uvec2)
+  const geometry = (list) => {
+    const N = list.length;
+    const aPath = new Float32Array(N * 4), aCar = new Float32Array(N * 4), aWave = new Float32Array(N * 4);
+    const aStep = new Uint32Array(N * 2);
+    list.forEach((c, i) => {
+      aPath.set([c[0], c[1], c[2], c[3]], i * 4);
+      aCar.set([c[4], c[5], c[6], c[7] + c[8]], i * 4); // w: rand in fract, class in integer part
+      aWave.set([c[9], c[10], c[11], c[12]], i * 4);
+      // cycles gained per clock block, as 32-bit fractions: [flow, waves]
+      aStep[i * 2] = blockStep(c[5] / c[2]);
+      aStep[i * 2 + 1] = blockStep(c[9] * C.waveSpeed / c[2]);
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); // unused, sizes the draw
+    geo.setAttribute('aPath', new THREE.BufferAttribute(aPath, 4));
+    geo.setAttribute('aCar', new THREE.BufferAttribute(aCar, 4));
+    geo.setAttribute('aWave', new THREE.BufferAttribute(aWave, 4));
+    geo.setAttribute('aStep', new THREE.BufferAttribute(aStep, 2)); // integer attribute (uvec2)
+    return geo;
+  };
+  const N = cars.length;
+  const geo = geometry(cars);
   const P = CONFIG.palette;
-  const mat = new THREE.ShaderMaterial({
-    uniforms: {
-      ...U, ...lightCommonUniforms(),
-      uPathTex: { value: pathTex },
-      uHead: { value: new THREE.Vector3(...srgbHexToLinear(P.headlight)) },
-      uTail: { value: new THREE.Vector3(...srgbHexToLinear(P.taillight)) },
-      uHeadGain: { value: C.headGain }, uTailGain: { value: C.tailGain },
-      uCarSigma: { value: C.sigma }, uJam: { value: C.jam }, uWaveSpeed: { value: C.waveSpeed },
-      uTrafficOn: { value: 1 },
-    },
+  const uniforms = {
+    ...U, ...lightCommonUniforms(),
+    uPool: { value: new THREE.Vector4(C.pool.gain, C.pool.radius, C.pool.ahead, C.pool.range) },
+    uPathTex: { value: pathTex },
+    uHead: { value: new THREE.Vector3(...srgbHexToLinear(P.headlight)) },
+    uTail: { value: new THREE.Vector3(...srgbHexToLinear(P.taillight)) },
+    uHeadGain: { value: C.headGain }, uTailGain: { value: C.tailGain },
+    uCarSigma: { value: C.sigma }, uJam: { value: C.jam }, uWaveSpeed: { value: C.waveSpeed },
+    uTrafficOn: { value: 1 },
+  };
+  // The same cars are drawn twice: as their lights, and (those near the house, `pool`)
+  // as the patch of road their headlights light ahead of them.
+  const material = (pool, halo = false) => new THREE.ShaderMaterial({
+    uniforms,
     vertexShader: /* glsl */ `
+      ${pool ? '#define POOL' : ''}
+      ${halo ? '#define HALO' : ''}
       ${CURVE}
       ${NOISE}
       ${LIGHT_COMMON}
       uniform sampler2D uPathTex;
       uniform vec3 uHead, uTail;
       uniform float uHeadGain, uTailGain, uCarSigma, uJam, uWaveSpeed, uTrafficOn;
+      uniform vec4 uPool; // gain, radius (m), metres ahead of the car, range (m)
       uniform uint uClockBlock; // the clock: whole blocks…
       uniform float uClockRem;  // …and the remainder (s), see glsl.js
       attribute vec4 aPath; // start texel, count, length (m), direction ±1
@@ -165,6 +180,30 @@ export function createTraffic(paths, terrain, density = 1) {
         vec2 right = vec2(-tang.y, tang.x);
         p.xz += right * aCar.z;
 
+#ifdef POOL
+        // The road in the headlights: a patch of lit asphalt a few car lengths ahead, lying
+        // flat, so from up here it is a thin ellipse — as wide as the beam, as tall as the
+        // depression angle leaves of its length.
+        p.xz += tang * uPool.z;
+        p.y -= 0.9;
+        vec3 wp = earthCurve(p);
+        vec3 rel = wp - uCamPos;
+        float d = length(rel);
+        float sx = uPool.y * uFocal / max(d, 1.0);               // half-width on screen (px)
+        float flat_ = clamp(-rel.y / max(d, 1.0), 0.02, 1.0);     // sine of the depression angle
+        float sy = sx * flat_ * 1.8;                              // (the patch is longer than wide)
+        float kx = max(uMinSigma / sx, 1.0), ky = max(0.5 * uDpr / sy, 1.0);
+        float sigma = sx * kx;
+        float vis = uLightsVis * uLightsVis * (1.0 - smoothstep(0.55 * uPool.w, uPool.w, d));
+        vColor = uHead * (uPool.x / (kx * ky)) * extinction(d) * vis * uTrafficOn * ends;
+        vec4 mv = viewMatrix * vec4(wp, 1.0);
+        gl_Position = projectionMatrix * pullForward(mv, sy * ky, d, uCamPos.y - wp.y);
+        vShape = vec4(0.0, 1.0, sigma / (sy * ky), 0.0);          // squeezed vertically
+        vSigma = sigma;
+        vSize = min(sigma * 6.0, 64.0);
+        gl_PointSize = vSize;
+        if (vis <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; }
+#else
         vec3 wp = earthCurve(p);
         vec3 rel = wp - uCamPos;
         float d = length(rel);
@@ -175,27 +214,54 @@ export function createTraffic(paths, terrain, density = 1) {
         vec3 col = mix(uTail * uTailGain, uHead * uHeadGain * lobe, head);
 
         float energy;
+#ifdef HALO
+        float sigma = haloSigma(uCarSigma, d, 1.0, energy);
+#else
         float sigma = spriteSigma(uCarSigma, d, energy);
+#endif
         float turb;
         vec3 tw = twinkle(wp, d, rnd, fract(rnd * 7.3), fract(rnd * 13.1), turb);
         float vis = max(uLightsVis, 0.35);       // headlights are on before the street lights
         vColor = col * energy * tw * extinction(d) * vis * uTrafficOn * ends;
-        wp.y += sigma * d / uFocal;
+#ifdef HALO
+        float sDab = uMaxSigma;   // the halo sits exactly on its dab: same lift, same depth
+#else
+        float sDab = sigma;
+#endif
+        wp.y += sDab * d / uFocal;
         vec4 mv = viewMatrix * vec4(wp, 1.0);
-        gl_Position = projectionMatrix * pullForward(mv, sigma, d, uCamPos.y - wp.y);
+        gl_Position = projectionMatrix * pullForward(mv, sDab, d, uCamPos.y - wp.y);
         vShape = vec4(1.0, 0.0, 1.0, 0.0);
         vSigma = sigma;
         vSize = min(sigma * 6.0, 64.0);
         gl_PointSize = vSize;
+#endif
         if (mv.z > -1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; }
       }`,
     fragmentShader: SPRITE_FRAG,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     depthTest: true, depthWrite: false, transparent: true,
   });
-  const points = new THREE.Points(geo, mat);
+  const points = new THREE.Points(geo, material(false));
   points.frustumCulled = false;
   points.renderOrder = 11;
   points.count = N;
+  // the glow of really close lights (haloSigma in glsl.js), for cars on the nearest roads
+  if (CONFIG.lights.nearHalo > 0) {
+    const near = cars.filter((c) => c[13] < CONFIG.lights.nearGrowStart);
+    const halos = new THREE.Points(geometry(near), material(false, true));
+    halos.frustumCulled = false;
+    halos.renderOrder = 10;
+    points.add(halos);
+  }
+  if (C.pool.gain > 0 && withPools) {
+    const near = cars.filter((c) => c[13] < C.pool.range);
+    const pools = new THREE.Points(geometry(near), material(true));
+    pools.frustumCulled = false;
+    pools.renderOrder = 9; // under the lights
+    points.add(pools);
+    points.pools = near.length;
+    points.poolPoints = pools;
+  }
   return points;
 }

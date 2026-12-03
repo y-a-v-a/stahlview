@@ -108,6 +108,10 @@ export const CONFIG = {
     zoomSizeExp: 0.25,   // dabs grow as (38°/fov)^this when zooming in
     nearExp: 1.0,        // once capped, brightness grows as (true size / cap)^this…
     nearKnee: 3.0,       // …compressed by a soft knee (max ≈ 1 + knee)
+    // Really close lights are bigger: besides its dab, a lamp nearer than nearGrowStart gets a
+    // soft glow that grows as (nearGrowStart / distance)^nearGrowExp times the dab, up to
+    // nearGrowMax times, at nearHalo of the dab's brightness.
+    nearGrowStart: 1900, nearGrowExp: 0.75, nearGrowMax: 3.4, nearHalo: 0.3,
     pairs: 0.1,          // fraction of street/shop/home lights drawn as tight pairs
     dabAspect: 0.45,     // max elongation of a near dab
     farFalloff: 2.05,    // exponent of the area-dimming (2 = physical inverse square)
@@ -126,6 +130,40 @@ export const CONFIG = {
     groundAlbedo: 0.052, // sky-lit terrain (dark chaparral)
     cityHaze: 4.0,       // in-scattered city light in the low haze over the basin (× pollution color)
     horizonFeather: 1.3, // luminous haze hugging the horizon from below (× pollution color)
+  },
+
+  // What the lamps do to the ground and the walls (lightmap.js). Deliberately faint: the
+  // city stays a field of lights on black, the streets under them are only just there.
+  reflections: {
+    ground: 0.013,      // albedo × gain of the pavement under the lamps
+    water: 0.009,        // the same light on harbour water and the marina
+    facade: 0.017,      // on the walls along the street…
+    facadeHeight: 13,    // …fading up the facade over this height (m)
+    roof: 0.007,         // spill onto roofs lower than the lamps
+    lean: 0.7,           // how far the pools reach toward the viewer (forward scattering at grazing angles)
+    // per kind: [irradiance under the lamp, radius σ of its pool (m)]
+    kinds: [
+      [0.55, 6.5], // 0 street_residential
+      [0.65, 7.0], // 1 street_tertiary
+      [1.0, 8.0],  // 2 street_secondary
+      [1.1, 8.5],  // 3 street_primary
+      [1.1, 8.5],  // 4 street_trunk
+      [0.9, 9.0],  // 5 freeway_fixture
+      [0.5, 5.0],  // 6 commercial: shop fronts and neon on the sidewalk
+      [0, 0],      // 7 window_tower
+      [0, 0],      // 8 beacon
+      [0, 0],      // 9 signal
+      [0.14, 3.5], // 10 home: a porch, a lit window on the lawn
+      [0.6, 8.0],  // 11 service: parking lots
+      [0.15, 5.0], // 12 runway
+      [0.08, 4.0], // 13 taxiway
+      [1.3, 22],   // 14 apron
+      [1.3, 25],   // 15 port
+      [2.2, 40],   // 16 sports (kept apart in the map: the fields go dark when the game ends)
+    ],
+    // the two inner levels of the map, [eMin, eMax, nMin, nMax] in m; the third is the whole city
+    levels: [[-3600, 3600, -6600, 600], [-9500, 13500, -22500, 500]],
+    sizes: [2048, 2048, 1024], // texels across each level
   },
 
   twinkle: {
@@ -170,12 +208,53 @@ export const CONFIG = {
     waveMinPath: 600,    // m: shorter paths carry no wave
     endFade: 60,         // m over which cars fade in and out at the ends of a path
     maxCars: 180000,
+    // the road in the headlights, for cars on roads that come within `range` m of the house:
+    // scene-linear peak, half-width of the patch (m), how far ahead of the car it lies (m)
+    pool: { gain: 0.045, radius: 4.5, ahead: 13, range: 4200 },
   },
 
   aircraft: {
-    speed: 78, spacing: 9500, glide: 3.0, runwayHeading: 263,
-    thresholds: [[33.9372, -118.3823], [33.9520, -118.4019]], // 25L, 24R
+    glide: 3.0, runwayHeading: 263,
+    // Two streams of arrivals, flown side by side: one to each runway complex. Each has
+    // its own speed and spacing, so the two strings of pearls slide past each other and
+    // the picture never repeats. count × spacing must cover the 65 km that are drawn.
+    streams: [
+      { threshold: [33.9520, -118.4019], speed: 76, spacing: 11000, count: 6, phase: 0.0 },  // 24R, the north complex
+      { threshold: [33.9372, -118.3823], speed: 80, spacing: 9300, count: 7, phase: 0.45 },  // 25L, the south complex
+    ],
+    // Departures off the inner runway of a complex (`side` m to the left of its arrivals,
+    // seen landing), one every `period` s; past the shoreline they bend away by `turn`.
+    departures: [
+      { stream: 1, side: -230, period: 240, offset: 0, turn: 0.25 },    // 25R, turning south over the bay
+      { stream: 0, side: 230, period: 310, offset: 140, turn: -0.10 },  // 24L, straight out, then north
+    ],
     landingGain: 34, navGain: 3.2, strobeGain: 40,
+  },
+
+  helicopters: {
+    navGain: 2.4, beaconGain: 7, strobeGain: 26,
+    searchColor: '#e6eeff',
+    // The police helicopter: circles each station [e, n (m), dwell (s)] with its searchlight
+    // on the ground, then flies on to the next.
+    patrol: {
+      stations: [[450, -2150, 125], [-1500, -3300, 100], [1100, -4700, 130], [2400, -2900, 110]],
+      radius: 340, orbitSpeed: 27, transitSpeed: 34, // m, m/s, m/s (mean over a leg)
+      height: 215,        // m above the ground of the station
+      offset: 20,         // s: where in its round it is at time 0
+      sweep: 130,         // m: how far the light wanders from the middle of the orbit
+      spotRadius: 13, spotGain: 0.26,  // the patch on the ground: m, scene-linear peak
+      lampRadius: 0.6, beamGain: 0.36, // the needle in the haze: m at the lamp, peak there
+      lampGain: 5, glareGain: 60,      // the lamp seen from the side / when it swings our way
+    },
+    // The other one: a long loop [e, n, altitude (m above sea level)] along the hills,
+    // out to downtown and back over the flats.
+    circuit: {
+      waypoints: [
+        [-6200, -1700, 520], [-2600, -1000, 500], [900, -1350, 470], [4600, -700, 520],
+        [8600, -3300, 480], [11000, -5900, 520], [8200, -8600, 430], [3000, -7100, 400], [-3600, -5600, 430],
+      ],
+      speed: 50, offset: 55, landingGain: 26,
+    },
   },
 
   house: {

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { U, CURVE, NOISE, SKY } from './glsl.js';
 import { groundUniforms } from './terrain.js';
+import { LIGHTMAP, lightMapUniforms } from './lightmap.js';
 
 function signedArea(r) {
   let a = 0;
@@ -54,6 +55,7 @@ const VERT = /* glsl */ `
 const FRAG = /* glsl */ `
   ${NOISE}
   ${SKY}
+  ${LIGHTMAP}
   uniform vec3 uCamPos;
   uniform float uHazeLen, uLightsVis, uCityHaze;
   uniform float uAlbedo, uToneVar, uFacadeLift, uGlowHeight, uGlowGain, uRim, uLampFill, uRoofFill;
@@ -90,6 +92,15 @@ const FRAG = /* glsl */ `
     // the street lamps light the roofs and walls about as much as the ground between
     // them, so at night the bodies sink into the carpet instead of reading as cut-outs
     col += uGroundGlow * dens * dens * uLightsVis * (uRoofFill * up + 0.55 * side) * uLampFill;
+    // The light of the street in front (lightmap.js): a wall is lit by the lamps it stands
+    // beside and by their pools on the pavement, strongest on the lower floors; a roof
+    // below the lamps catches their spill. Tone varies with the building, as its albedo.
+    float h = max(vH, 0.0);
+    vec3 lamps = lampLight(vWorld.xz + n.xz * 7.0);  // (a roof's normal has no xz: it reads the map where it stands)
+    col += lamps * (side * uLMFacade * (0.12 + 0.88 * exp(-h / uLMFacadeHeight)) + up * uLMRoof * exp(-h / 7.0))
+         * uLightsVis * (1.0 + 2.0 * uToneVar * (vTone * 2.0 - 1.0));
+    // the helicopter's searchlight crosses roofs and walls as it crosses the street
+    col += searchLight(vWorld.xz) * (up + 0.45 * side) * (1.0 + 3.0 * uToneVar * (vTone * 2.0 - 1.0));
     // the same aerial perspective as the terrain
     float f = 1.0 - exp(-d / uHazeLen);
     vec3 hz = hazeColor(dir);
@@ -159,7 +170,7 @@ export function createBuildings(volumes, terrain, camE = 0, camN = 0) {
 
   const group = new THREE.Group();
   const uniforms = {
-    ...U, ...groundUniforms,
+    ...U, ...groundUniforms, ...lightMapUniforms,
     uAlbedo: { value: B.albedo }, uToneVar: { value: B.toneVariation },
     uFacadeLift: { value: B.facadeLift }, uGlowHeight: { value: B.glowHeight },
     uGlowGain: { value: B.glowGain }, uRim: { value: B.topLight }, uLampFill: { value: B.lampFill }, uRoofFill: { value: B.roofFill },
