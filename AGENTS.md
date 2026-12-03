@@ -27,7 +27,8 @@ The rule: **leave every change with `node parity/parity.mjs` reporting agreement
 
 `sync` is a statement that the two sides agree. Don't run it to silence the check. If you
 are asked to change one side only and leave the other for later, don't sync: the open item
-is the record of that debt.
+is the record of that debt. The `parity` workflow runs the same check on every pull request
+and on `main`, so the debt shows there as a failed check until the other side follows.
 
 ## Proving it
 
