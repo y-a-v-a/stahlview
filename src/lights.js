@@ -43,12 +43,32 @@ function hashU32(i) {
 // The sodium "amber-ness" of a color decides whether it gets the HPS warm-up.
 const isSodium = (c) => c[0] > 0.6 && c[2] < c[0] * 0.25;
 
+// Per light: its colour (by hash from its kind's palette) and how bright this particular
+// lamp is. Shared with lightmap.js, so every pool on the pavement has its lamp's colour.
+export function makeLamps(L) {
+  const pal = buildPalette();
+  const colorOf = (i, k) => {
+    const r = ((hashU32(i) >>> 16) & 0xffff) / 65536;
+    const entries = pal[k] || pal[0];
+    for (const [cc, cum] of entries) if (r < cum) return cc;
+    return entries[entries.length - 1][0];
+  };
+  // (weight × the skewed lamp-to-lamp spread the shader applies)
+  const lamp = (i, kind, out) => {
+    const c = colorOf(i, Math.min(kind, 16));
+    out[0] = c[0]; out[1] = c[1]; out[2] = c[2];
+    const r3 = (hashU32(i + 7919) & 127) / 127;
+    return (L.weight[i] / 16) * (0.3 + 1.6 * r3 * r3);
+  };
+  return { colorOf, lamp };
+}
+
 export function createLights(L, terrain, relocate = null) {
   const n = L.n;
   const pos = new Float32Array(n * 3);
   const meta = new Uint8Array(n * 4);
   const color = new Uint8Array(n * 4);
-  const pal = buildPalette();
+  const { colorOf } = makeLamps(L);
   const lift0 = CONFIG.lights.lift, liftK = CONFIG.lights.liftPerKm / 1000;
   for (let i = 0; i < n; i++) {
     let e = L.e[i], no = L.no[i], lh = L.h[i];
@@ -65,10 +85,7 @@ export function createLights(L, terrain, relocate = null) {
     const k = Math.min(L.kind[i], 16);
     meta[i * 4] = k; meta[i * 4 + 1] = L.weight[i];
     meta[i * 4 + 2] = h & 255; meta[i * 4 + 3] = (h >>> 8) & 255;
-    const r = ((h >>> 16) & 0xffff) / 65536;
-    const entries = pal[k] || pal[0];
-    let c = entries[entries.length - 1][0];
-    for (const [cc, cum] of entries) if (r < cum) { c = cc; break; }
+    const c = colorOf(i, k);
     // store sqrt-encoded so dim channels keep precision
     color[i * 4] = Math.round(Math.sqrt(c[0]) * 255);
     color[i * 4 + 1] = Math.round(Math.sqrt(c[1]) * 255);
@@ -77,23 +94,27 @@ export function createLights(L, terrain, relocate = null) {
   }
   const kinds = CONFIG.kinds;
   const P = CONFIG.palette;
-  const mat = new THREE.ShaderMaterial({
-    uniforms: {
-      ...U, ...lightCommonUniforms(),
-      uKindGain: { value: kinds.map((k) => k[0]) },
-      uKindSize: { value: kinds.map((k) => k[1]) },
-      uQualityGain: { value: 1 },
-      uCull: { value: CONFIG.lights.cullRadius },
-      uIrreg: { value: CONFIG.lights.irregularity },
-      uPairs: { value: CONFIG.lights.pairs },
-      uFacadeClear: { value: CONFIG.buildings.facadeClear },
-      uDabAspect: { value: CONFIG.lights.dabAspect },
-      uWarmup: { value: new THREE.Vector3(...srgbHexToLinear(P.sodiumWarmup)) },
-      uSigG: { value: new THREE.Vector3(...srgbHexToLinear(P.signal.green)) },
-      uSigA: { value: new THREE.Vector3(...srgbHexToLinear(P.signal.amber)) },
-      uSigR: { value: new THREE.Vector3(...srgbHexToLinear(P.signal.red)) },
-    },
+  const uniforms = {
+    ...U, ...lightCommonUniforms(),
+    uKindGain: { value: kinds.map((k) => k[0]) },
+    uKindSize: { value: kinds.map((k) => k[1]) },
+    uQualityGain: { value: 1 },
+    uCull: { value: CONFIG.lights.cullRadius },
+    uIrreg: { value: CONFIG.lights.irregularity },
+    uPairs: { value: CONFIG.lights.pairs },
+    uFacadeClear: { value: CONFIG.buildings.facadeClear },
+    uDabAspect: { value: CONFIG.lights.dabAspect },
+    uWarmup: { value: new THREE.Vector3(...srgbHexToLinear(P.sodiumWarmup)) },
+    uSigG: { value: new THREE.Vector3(...srgbHexToLinear(P.signal.green)) },
+    uSigA: { value: new THREE.Vector3(...srgbHexToLinear(P.signal.amber)) },
+    uSigR: { value: new THREE.Vector3(...srgbHexToLinear(P.signal.red)) },
+  };
+  // Two variants of one shader: the city (every light, a small dab) and, for the lamps
+  // close under the house only, their halo (see haloSigma in glsl.js).
+  const material = (halo) => new THREE.ShaderMaterial({
+    uniforms,
     vertexShader: /* glsl */ `
+      ${halo ? '#define HALO' : ''}
       ${CURVE}
       ${NOISE}
       ${LIGHT_COMMON}
@@ -164,7 +185,12 @@ export function createLights(L, terrain, relocate = null) {
         // ---- size, energy, atmosphere ----
         float sizeJit = 1.0 + uIrreg * (2.0 * r1 - 1.0);
         float energy;
+#ifdef HALO
+        // (a porch light grows less than a street lamp; windows, beacons and signals have no halo)
+        float sigma = haloSigma(uKindSize[kind] * sizeJit, d, kind == 10 ? 0.75 : 1.0, energy);
+#else
         float sigma = spriteSigma(uKindSize[kind] * sizeJit, d, energy);
+#endif
         float turb;
         vec3 tw = twinkle(wp, d, r1, r2, r3, turb);
         vec3 ext = extinction(d);
@@ -172,9 +198,14 @@ export function createLights(L, terrain, relocate = null) {
         vColor = col * I * energy * tw * ext * w * uLightsVis * uQualityGain;
 
         bool onBuilding = kind == 7 || kind == 8;
-        if (!onBuilding) wp.y += sigma * d / uFocal;   // sit the dab on its lamp, not in the ground
+#ifdef HALO
+        float sDab = uMaxSigma;   // the halo sits exactly on its dab: same lift, same depth
+#else
+        float sDab = sigma;
+#endif
+        if (!onBuilding) wp.y += sDab * d / uFocal;   // sit the dab on its lamp, not in the ground
         vec4 mv = viewMatrix * vec4(wp, 1.0);
-        vec4 mvp = pullForward(mv, sigma, d, uCamPos.y - wp.y);
+        vec4 mvp = pullForward(mv, sDab, d, uCamPos.y - wp.y);
         // windows and beacons only need to clear their own facade: a few meters, so they
         // never jump in front of the towers standing before them
         if (onBuilding) mvp = vec4(mv.xyz * (1.0 - min(uFacadeClear / d, 0.1)), 1.0);
@@ -190,7 +221,12 @@ export function createLights(L, terrain, relocate = null) {
         float near = smoothstep(uMinSigma * 1.05, uMinSigma * 1.6, sigma);
         float ang = r3 * 6.2831853;
         float pair = (r1 > 1.0 - uPairs && (kind <= 4 || kind == 6 || kind == 10)) ? 1.15 * near : 0.0;
+        #ifdef HALO
+        pair = 0.0;
+        vShape = vec4(cos(ang), sin(ang), 1.0 + 0.3 * uDabAspect * r2, 0.0);
+#else
         vShape = vec4(cos(ang), sin(ang), 1.0 + uDabAspect * near * r2, pair);
+#endif
         vSigma = sigma;
         vSize = min(sigma * (6.0 + 2.4 * pair), 64.0);
         gl_PointSize = vSize;
@@ -212,6 +248,7 @@ export function createLights(L, terrain, relocate = null) {
     if (!b) bins.set(key, (b = []));
     b.push(i);
   }
+  const mat = material(false);
   const group = new THREE.Group();
   const parts = [];
   for (const ids of bins.values()) {
@@ -233,6 +270,35 @@ export function createLights(L, terrain, relocate = null) {
     group.add(points);
     parts.push({ geo, ids: Uint32Array.from(ids) });
   }
+  // the halos: the lamps within reach of the near growth, in file order
+  {
+    const [eyeE, eyeN] = CONFIG.camera.position;
+    const reach = CONFIG.lights.nearGrowStart * 1.02;
+    const ids = [];
+    for (let i = 0; i < n; i++) {
+      const k = meta[i * 4];
+      if (k === 7 || k === 8 || k === 9) continue;
+      if (Math.hypot(pos[i * 3] - eyeE, -pos[i * 3 + 2] - eyeN) < reach) ids.push(i);
+    }
+    const m = ids.length;
+    const bp = new Float32Array(m * 3), bm = new Uint8Array(m * 4), bc = new Uint8Array(m * 4);
+    for (let j = 0; j < m; j++) {
+      const i = ids[j];
+      bp.set(pos.subarray(i * 3, i * 3 + 3), j * 3);
+      bm.set(meta.subarray(i * 4, i * 4 + 4), j * 4);
+      bc.set(color.subarray(i * 4, i * 4 + 4), j * 4);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(bp, 3));
+    geo.setAttribute('aMeta', new THREE.BufferAttribute(bm, 4));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(bc, 4, true));
+    const halos = new THREE.Points(geo, material(true));
+    halos.frustumCulled = false; // a few thousand points all around the house
+    halos.renderOrder = 9;       // under the dabs
+    if (CONFIG.lights.nearHalo > 0) group.add(halos);
+    parts.push({ geo, ids: Uint32Array.from(ids) });
+    group.userData.halos = m;
+  }
   group.setQuality = (q) => {
     const count = Math.max(1, Math.floor(n * q));
     for (const { geo, ids } of parts) {
@@ -243,7 +309,7 @@ export function createLights(L, terrain, relocate = null) {
     }
     mat.uniforms.uQualityGain.value = n / count;
   };
-  group.userData = { bins: parts.length };
+  Object.assign(group.userData, { bins: parts.length - 1 });
   return group;
 }
 

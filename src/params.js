@@ -25,6 +25,8 @@ export const PARAMS = Object.freeze({
   buildings: bool('buildings', true),
   traffic: bool('traffic', true),
   aircraft: bool('aircraft', true),
+  helicopters: bool('helicopters', true),
+  reflections: bool('reflections', true), // the lamps' light on the pavement and the walls
   bloom: bool('bloom', true),
   grain: bool('grain', true),
   time: num('time', null),         // fixed animation clock (s) for reproducible screenshots

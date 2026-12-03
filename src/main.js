@@ -8,9 +8,11 @@ import { createBuildings, makeRelocator } from './buildings.js';
 import { Timeline, applySky, clockString, clockMinutesForElevation, sunElevationAt } from './timeline.js';
 import { createSky, createStars } from './sky.js';
 import { createTerrain, groundUniforms } from './terrain.js';
-import { createLights, lightDensity } from './lights.js';
+import { createLights, lightDensity, makeLamps } from './lights.js';
+import { bakeLightMaps, lightMapUniforms } from './lightmap.js';
 import { createTraffic } from './traffic.js';
-import { createAircraft } from './aircraft.js';
+import { createAircraft, createLightBank, aircraftLightCount } from './aircraft.js';
+import { createHelicopters, helicopterLightCount } from './helicopters.js';
 import { createHouse } from './house.js';
 import { Post, OVERLAY_LAYER } from './post.js';
 import { LookControls, sway } from './controls.js';
@@ -39,6 +41,7 @@ const ui = new UI({
     if (k === 'd') act('drift');
     if (k === 'h') act('house');
     if (k === 'b') act('buildings');
+    if (k === 'l') act('reflections');
     if (k === '-' || k === '_') act('slower');
     if (k === '=' || k === '+') act('faster');
   },
@@ -65,12 +68,24 @@ function act(name, value) {
   }
   if (name === 'house' && house) house.visible = !house.visible;
   if (name === 'buildings' && buildings) buildings.visible = !buildings.visible;
+  if (name === 'reflections' && hasReflections) setReflections(!reflections);
   if (name === 'speed') timeline.speed = SPEEDS[+value] ?? 1;
   if (name === 'slower' || name === 'faster') {
     let i = SPEEDS.reduce((b, s, j) => (Math.abs(Math.log(s / timeline.speed)) < Math.abs(Math.log(SPEEDS[b] / timeline.speed)) ? j : b), 0);
     i = Math.min(SPEEDS.length - 1, Math.max(0, i + (name === 'faster' ? 1 : -1)));
     timeline.speed = SPEEDS[i];
   }
+}
+
+// The lamps' light on the pavement and the walls, and the road in the headlights: baked
+// at load (lightmap.js) unless `reflections=0`; the L key only fades it out and in.
+let hasReflections = false, reflections = false;
+const LM_GAINS = ['uLMGround', 'uLMWater', 'uLMFacade', 'uLMRoof'];
+const lmFull = Object.fromEntries(LM_GAINS.map((k) => [k, lightMapUniforms[k].value]));
+function setReflections(on) {
+  reflections = on;
+  for (const k of LM_GAINS) lightMapUniforms[k].value = on ? lmFull[k] : 0;
+  if (traffic?.poolPoints) traffic.poolPoints.visible = on;
 }
 
 const world = new THREE.Scene();
@@ -82,7 +97,7 @@ const controls = new LookControls(canvas, { heading: PARAMS.heading ?? C.heading
 controls.onActivity = () => ui.activity();
 controls.drift = PARAMS.drift;
 
-let post, house, buildings, lights, traffic, aircraft, stars, sky, meta, quality = 1;
+let post, house, buildings, lights, traffic, aircraft, helicopters, airLights, stars, sky, meta, quality = 1;
 let dpr = 1;
 let bufW = 1, bufH = 1;
 let renderScale = 1; // internal resolution relative to the display's, lowered by the pacer when it must
@@ -163,6 +178,13 @@ async function init() {
   groundUniforms.uDensityBounds.value.copy(dens.bounds);
   groundUniforms.uHasDensity.value = 1;
   U.uPollAz.value = dens.pollAz;
+  quality = pickQuality();
+  let lightMaps = null;
+  if (PARAMS.reflections) {
+    lightMaps = await bakeLightMaps(L, makeLamps(L).lamp, meta, {
+      anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), detail: quality < 1 ? 0.5 : 1,
+    });
+  }
   let relocate = null;
   if (data.bufs.buildings) {
     const vols = decodeBuildings(meta, data.bufs.buildings);
@@ -171,10 +193,17 @@ async function init() {
     if (CONFIG.buildings.relocateLights) relocate = makeRelocator(buildings.footprints, C.position[0], C.position[1]);
   }
   lights = createLights(L, terrain, relocate); lights.visible = PARAMS.lights; world.add(lights);
-  quality = pickQuality();
   lights.setQuality(quality);
-  if (PARAMS.traffic) { traffic = createTraffic(paths, terrain, quality < 1 ? 0.6 : 1); world.add(traffic); }
-  if (PARAMS.aircraft) { aircraft = createAircraft(meta, terrain); world.add(aircraft); }
+  if (PARAMS.traffic) { traffic = createTraffic(paths, terrain, quality < 1 ? 0.6 : 1, PARAMS.reflections); world.add(traffic); }
+  // everything that flies shares one small bank of light points
+  hasReflections = !!lightMaps;
+  setReflections(hasReflections);
+  if (PARAMS.aircraft || PARAMS.helicopters) {
+    airLights = createLightBank((PARAMS.aircraft ? aircraftLightCount() : 0) + (PARAMS.helicopters ? helicopterLightCount() : 0));
+    world.add(airLights.points);
+    if (PARAMS.aircraft) aircraft = createAircraft(meta, terrain, airLights);
+    if (PARAMS.helicopters) { helicopters = createHelicopters(terrain, airLights); world.add(helicopters.beam); }
+  }
   house = createHouse(houseCam.projectionMatrix);
   house.position.copy(camBase);
   house.visible = PARAMS.house;
@@ -183,7 +212,7 @@ async function init() {
   U.uDip.value = Math.sqrt(2 * eyeY * U.uCurv.value);
 
   // the sprites are drawn in the overlay pass (see post.js); the glass puts itself there
-  for (const o of [stars, lights, traffic, aircraft]) o?.traverse((c) => c.layers.set(OVERLAY_LAYER));
+  for (const o of [stars, lights, traffic, airLights?.points, helicopters?.beam]) o?.traverse((c) => c.layers.set(OVERLAY_LAYER));
   world.add(post.backdrop);
 
   if (PARAMS.debug) setupLabels();
@@ -195,7 +224,8 @@ async function init() {
   // to hold there is no hurry at all)
   pacedArea = window.innerWidth * window.innerHeight;
   pacer.hold(loadedAt, pacer.recall(sizeKey()) ? 12000 : 5000);
-  window.__stats = { lights: L.n, cars: traffic?.count ?? 0, paths: paths.length, buildings: buildings?.userData ?? null, relocated: relocate?.count() ?? 0 };
+  window.__stats = { lights: L.n, halos: lights.userData.halos, cars: traffic?.count ?? 0, carPools: traffic?.pools ?? 0, paths: paths.length, buildings: buildings?.userData ?? null, relocated: relocate?.count() ?? 0,
+    lightMaps: lightMaps && { ms: Math.round(lightMaps.ms), sizes: lightMaps.levels.map((l) => `${l.W}x${l.H}`) } };
   console.info('[stahlview]', window.__stats);
 }
 
@@ -247,6 +277,8 @@ function frame(now) {
 
   stars.update(el, camera.position);
   aircraft?.update(anim);
+  helicopters?.update(anim, camera);
+  airLights?.commit();
   house.updateEye(camera.position, camera.fov);
 
   const fade = Math.min(1, since / 3.0);
@@ -255,7 +287,7 @@ function frame(now) {
   ui.update(timeline.t, clockString(el), since);
   ui.setState({
     drift: controls.drift, steady: pacer.enabled, play: timeline.playing && timeline.t < 1,
-    house: house.visible, buildings: buildings?.visible ?? false,
+    house: house.visible, buildings: buildings?.visible ?? false, reflections,
     speed: SPEEDS.indexOf(timeline.speed),
   });
   if (PARAMS.debug) updateLabels();
@@ -317,9 +349,9 @@ canvas.addEventListener('webglcontextrestored', () => location.reload(), false);
 document.addEventListener('visibilitychange', () => { last = performance.now(); });
 
 window.__app = {
-  timeline, controls, U, renderer, world, camera,
+  timeline, controls, U, lightMapUniforms, renderer, world, camera,
   get quality() { return quality; }, get post() { return post; }, pacer,
-  get parts() { return { sky, stars, lights, traffic, aircraft, buildings, house }; },
+  get parts() { return { sky, stars, lights, traffic, aircraft, helicopters, airLights, buildings, house }; },
 };
 init().catch((err) => { console.error(err); ui.message('Something went wrong.'); });
 requestAnimationFrame(frame);

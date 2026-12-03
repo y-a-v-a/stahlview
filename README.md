@@ -8,7 +8,11 @@ Dusk over Los Angeles, seen from the living room of the Stahl House (Pierre Koen
 1959, 1635 Woods Drive). The sun sets over the Pacific, the basin fills with haze,
 and the city switches on — street by street, from the real map — until the whole
 grid lies under the glass as a carpet of amber and white light that breathes in the
-warm air rising off the basin.
+warm air rising off the basin. Under the lamps the pavement is faintly lit; two strings
+of landing lights hang in the east, one for each runway complex of LAX; and somewhere
+over the flats a police helicopter circles with its searchlight on the ground.
+
+![A police helicopter working the flats](docs/helicopter.png)
 
 three.js (WebGL2), plain ES modules, no build step, no network at runtime.
 
@@ -39,13 +43,14 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 | drag | look around (with inertia) |
 | wheel / pinch | zoom (FOV 55° … 9°) — telephoto into downtown or down an avenue |
 | hairline at the bottom | scrub through dusk (appears on mouse move) |
-| C, or the ≡ at the bottom left | controls panel: drift, play / pause, replay, sunset speed, layers, frame rate and steady pacing, fullscreen |
+| C, or the ≡ at the bottom left | controls panel: drift, play / pause, replay, sunset speed, layers, reflections, frame rate and steady pacing, fullscreen |
 | D | drift: the view pans and zooms very slowly on its own; drag or zoom at any time, it resumes a few seconds after you let go |
 | space | play / pause the sunset |
 | R | replay from sunset |
 | − / + | sunset speed: real time (98 min), ¼, ½, 1× (90 s), 2×, 4× |
 | H | hide / show the house |
 | B | hide / show the building bodies |
+| L | fade the lamps' light on the pavement and the walls out / in |
 | F | fullscreen |
 | I, or "credits" in the controls panel | copyright, license and credits |
 
@@ -69,7 +74,8 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 | `time=s` | freeze the animation clock (twinkle, traffic, aircraft) — for reproducible screenshots |
 | `msaa=0/4/8`, `dpr=1..2`, `bloom=0`, `grain=0`, `sway=0` | rendering knobs |
 | `split=0/1` | draw the light sprites in a second, un-multisampled pass (default: on when the device pixel ratio is ≥ 2; see Performance) |
-| `lights=0`, `traffic=0`, `aircraft=0`, `buildings=0` | hide layers |
+| `lights=0`, `traffic=0`, `aircraft=0`, `helicopters=0`, `buildings=0` | hide layers |
+| `reflections=0` | no lamp light on the pavement and the walls, no road in the headlights (and no light maps baked at load) |
 | `debug=1` | landmark labels (from `meta.landmarks`) for composing views |
 
 Example screenshot state: `?t=1&paused=1&time=12&heading=116&fov=12&ui=0`.
@@ -94,9 +100,14 @@ src/buildings.js    building bodies from buildings.bin: dark extruded volumes in
 src/lights.js       the city: point sprites in view-sector bins, switch-on choreography,
                     twinkle, palette; light density map and azimuth glow profile
 src/sectors.js      bearing × distance bins as seen from the house, for frustum culling
+src/lightmap.js     the lamps' light on the ground: three nested irradiance maps baked at load,
+                    read by the terrain and the building bodies; the searchlight's patch
 src/traffic.js      cars moving along paths.bin, positioned in the vertex shader (smooth
-                    closed-form motion: traffic waves, C¹ paths, an exact clock)
-src/aircraft.js     LAX arrivals on the 3° glideslope (+ one departure)
+                    closed-form motion: traffic waves, C¹ paths, an exact clock); the road
+                    in the headlights of the cars near the house
+src/aircraft.js     LAX arrivals on the 3° glideslope, one stream to each runway complex,
+                    and departures; the light bank everything that flies is drawn from
+src/helicopters.js  a police helicopter with its searchlight, and one on a long circuit
 src/house.js        the living-room corner: steel, glass sheen, polished floor, pool
 src/post.js         the scene passes (MSAA solids, optional sprite overlay pass), then
                     HDR → 7-mip bloom → filmic tone map, vignette, grain, dither
@@ -125,6 +136,25 @@ tools-mock/         `npm run mock` writes plausible fake data to data-mock/;
   becomes brightness through a soft knee (`nearExp`, `nearKnee`); bloom gives the halo. Extinction
   is per channel (blue dies first), so the far city turns amber. Sprites are slid toward
   the eye along the view ray so they don't sink into the grazing terrain.
+- **Really close lights are bigger.** A lamp within `nearGrowStart` (1.9 km) of the house
+  also gets a soft glow around its dab, growing as it comes nearer (`nearGrowExp`,
+  `nearGrowMax`, `nearHalo`), so the hillside under the glass steps forward from the
+  flats. Windows, beacons and signals stay small and sharp. The glows are a second,
+  small set of sprites (about 9,000 lamps and the cars on the nearest roads), so the pass
+  that draws the whole city is untouched.
+- **Reflections** (`src/lightmap.js`, `CONFIG.reflections`): every street lamp throws a
+  pool of its own colour on the asphalt, shop fronts spill onto the sidewalk, aprons and
+  docks are floodlit. The sum over all 714k lights is baked at load (~0.5 s) into three
+  nested maps around the house (3.5 m, 11 m and 52 m per texel). The terrain reads it as
+  faintly lit pavement — the streets themselves become visible under the strings of
+  pearls — and the building bodies as the light of the street in front of a wall,
+  strongest on the lower floors, plus the spill on roofs lower than the lamps. On harbour
+  water it lies as a slowly moving sheen. The pools lean toward the house (`lean`):
+  seen at a grazing angle, pavement throws most of the light forward, and since the eye
+  never leaves the room that is baked too. The pavement switches on with its
+  neighbourhood's photocells, and a floodlit field goes dark when its game ends. Cars on
+  roads within 4 km carry the patch of road in their headlights with them. All of it is
+  deliberately faint; L fades it out for comparison.
 - **Twinkle**: per light, three incommensurate sines (1.5–9 Hz) whose amplitude grows
   with range (≈0 at 500 m, 15 % at 5 km, ~45 % at 30 km+) and is modulated by a slowly
   drifting turbulence field (neighborhoods shimmer in waves), a patch-coherent component
@@ -143,6 +173,18 @@ tools-mock/         `npm run mock` writes plausible fake data to data-mock/;
   They write depth (with polygon offset) so they occlude lights and traffic; window and
   beacon points are drawn 6 m in front of their facade, so they never jump in front of
   nearer towers. Tunables in `CONFIG.buildings`.
+- **Aircraft**: LAX lands to the west on both runway complexes at once, so there are two
+  strings of arrivals on the 3° glideslope, 24R and 25L, each with its own speed and
+  spacing (`CONFIG.aircraft.streams`) — they slide past each other and the picture never
+  repeats — and departures off the inner runways, bending away over the bay.
+- **Helicopters** (`CONFIG.helicopters`): a police helicopter circles a station over the
+  flats for a couple of minutes with its searchlight on the ground, then flies on to the
+  next. The beam is one camera-facing quad, bright at the lamp and nearly gone at the
+  ground (the same flux through a wider cone); the patch itself is not drawn but lit:
+  terrain and buildings receive it, so it crosses roofs and walls as it crosses the
+  street. The second helicopter flies a long loop along the hills, out to downtown and
+  back, and passes the house at 1.3 km once a lap. Red shows on the left, green on the
+  right and white astern, by where the house is as seen from the cockpit.
 - **Traffic**: path points live in a float texture; each car does a binary search on
   cumulative length in the vertex shader. A traffic-wave warp makes cars bunch into
   slowly back-propagating jams. Headlights toward you (forward lobe), taillights away.
@@ -154,7 +196,7 @@ tools-mock/         `npm run mock` writes plausible fake data to data-mock/;
 
 Designed for laptop GPUs: ~714k static lights + ~150k cars, each a 3–20 px point
 sprite with all animation in the vertex shader; no per-frame CPU loops over lights
-(only ~80 stars and ~45 aircraft lights are updated on the CPU). If frames run clearly
+(only ~80 stars and ~90 aircraft and helicopter lights are updated on the CPU). If frames run clearly
 slower than the paced rate (and over 24 ms) the light count is reduced (any prefix of `lights.bin` is a uniform
 subsample, brightness-compensated). Small touch devices start at `quality=0.5`.
 Device pixel ratio is capped at 2. Rendering pauses in hidden tabs.
@@ -181,6 +223,14 @@ being blended into the 4× multisampled half-float target. What keeps that cheap
 
 Measured on an Apple M2, night view, full window (frame time on the GPU):
 1440×693 at 1×: 10.5 → 7.2 ms (`split=1`: 4.9 ms); 2880×1386 at 2×: 22.5 → 10.9 ms.
+
+What came after v1.0.0 — the light on the pavement and the walls, the glows of the close
+lamps, the road in the headlights, the second stream of arrivals and the helicopters —
+was held to that budget: frames rendered back to back with a forced GPU sync take 5–6 %
+longer than v1.0.0 on the same machine (13.8 → 14.5 ms at 2560×1300 at 1×, 19.7 → 20.9 ms
+at 3456×2000 at 2×, headless Chrome). The light map costs one filtered lookup per pixel of ground (the level is
+chosen in a branch, with explicit gradients), and the noise that switches the pavement
+on with its neighbourhood is only evaluated during the half hour it matters.
 
 ### Smooth motion
 
