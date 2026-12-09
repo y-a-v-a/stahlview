@@ -75,7 +75,7 @@ final class Engine: NSObject, MTKViewDelegate {
                     guard let self else { return }
                     renderer.options.bloom = args.bloom; renderer.options.grain = args.grain
                     renderer.options.showLights = args.lights; renderer.options.showTraffic = args.traffic; renderer.options.showAircraft = args.aircraft
-                    renderer.options.showHelicopters = args.helicopters
+                    renderer.options.showHelicopters = args.helicopters; renderer.options.showPolice = args.police
                     renderer.options.reflections = args.reflections && (self.defaults.object(forKey: Key.reflections) as? Bool ?? true)
                     renderer.options.quality = args.quality ?? 1
                     renderer.options.extinction = args.extinction

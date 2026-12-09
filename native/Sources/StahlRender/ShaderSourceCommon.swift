@@ -65,6 +65,8 @@ struct Globals {
     float4 lmSports;          // floodlit turf
     float4 search;            // the helicopter's searchlight on the ground: x, z, radius (m), gain
     float4 searchCol;
+    float4 police;            // the police car's light bar on the street: x, z, radius (m), gain
+    float4 policeCol;
     float4 beamCol;           // rgb; w = width at the ground / width at the lamp
     uint4 iclock;             // x = whole clock blocks
     float4 pollAz[9];         // 36 azimuth bins of the light-pollution dome
@@ -289,6 +291,21 @@ static inline float3 searchLight(constant Globals& g, float2 xz) {
     float2 q = (xz - g.search.xy) / g.search.z;
     float r2 = dot(q, q);
     return g.searchCol.rgb * g.search.w * (exp(-1.4 * r2 * r2) + 0.12 * exp(-0.35 * r2));
+}
+// The police car's light bar on the street: a low lamp, brightest beside the car, reaching
+// far. A wall catches it only if it faces the car, and mostly on its lower floors; a roof
+// (no xz in its normal) not at all.
+static inline float3 policeLight(constant Globals& g, float2 xz) {
+    if (g.police.w <= 0.0) return float3(0.0);
+    float2 q = (xz - g.police.xy) / g.police.z;
+    float f = 1.0 / (1.0 + dot(q, q));
+    return g.policeCol.rgb * g.police.w * f * f;
+}
+static inline float3 policeWall(constant Globals& g, float2 xz, float2 nxz, float h) {
+    if (g.police.w <= 0.0) return float3(0.0);
+    float2 to = g.police.xy - xz;
+    float facing = max(dot(nxz, to) / (length(to) + 1.0), 0.0);
+    return policeLight(g, xz) * facing * exp(-h / 9.0) * 1.6;
 }
 // the lamp light arriving at a point of the ground, in scene-linear units before albedo
 static float3 lampLight(constant Globals& g, LightMapTextures lm, float2 xz) {

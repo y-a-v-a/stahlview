@@ -49,6 +49,7 @@ public final class SceneResources {
     let lightMaps: [MTLTexture]           // the lamps' light on the ground: three nested levels
     let aircraft: AircraftSystem
     let helicopters: HelicopterSystem
+    let police: PoliceSystem
     let houseSolid: MTLBuffer, houseGlass: MTLBuffer, housePool: MTLBuffer
     let houseSolidCount: Int, houseGlassCount: Int, housePoolCount: Int
 
@@ -147,6 +148,7 @@ public final class SceneResources {
 
         aircraft = AircraftSystem(meta: data.meta, terrain: t)
         helicopters = HelicopterSystem(terrain: t)
+        police = PoliceSystem(paths: data.paths, terrain: t)
         let house = HouseGeometry()
         houseSolid = try buffer(house.solid, "house"); houseSolidCount = house.solid.count
         houseGlass = try buffer(house.glass, "glass"); houseGlassCount = house.glass.count

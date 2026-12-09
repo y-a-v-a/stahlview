@@ -82,6 +82,8 @@ struct StaticGlobals {
 struct AirGlobals {
     var search = SIMD4<Float>(0, 0, 1, 0)   // the searchlight's patch: x, z, radius (m), gain
     var searchColor = V3(1, 1, 1)
+    var police = SIMD4<Float>(0, 0, 1, 0)   // the police car's light bar on the street: x, z, radius (m), gain
+    var policeColor = V3(0, 0, 0)
     var beamColor = V3(0, 0, 0)
     var beamTaper: Float = 1
 }
@@ -185,6 +187,8 @@ extension GlobalsBlock {
         g.put("lmSports", R.sports)
         g.put("search", air.search)
         g.put("searchCol", air.searchColor)
+        g.put("police", air.police)
+        g.put("policeCol", air.policeColor)
         g.put("beamCol", air.beamColor, air.beamTaper)
         g.putUInt("iclock", clockBlock)
         g.putArray("pollAz", s.pollAz, paddedTo: 36)
