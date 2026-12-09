@@ -188,6 +188,8 @@ const FRAG = /* glsl */ `
          * uLightsVis * (1.0 + 2.0 * uToneVar * (vTone * 2.0 - 1.0));
     // the helicopter's searchlight crosses roofs and walls as it crosses the street
     col += searchLight(vWorld.xz) * (up + 0.45 * side) * (1.0 + 3.0 * uToneVar * (vTone * 2.0 - 1.0));
+    // the police car's light bar flashes on the walls it passes
+    col += policeWall(vWorld.xz, n.xz, h) * (1.0 + 3.0 * uToneVar * (vTone * 2.0 - 1.0));
 #ifdef FACADES
     col += facade(side, up, h);
 #endif
