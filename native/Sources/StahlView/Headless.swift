@@ -14,6 +14,7 @@ enum Headless {
         renderer.options.bloom = args.bloom; renderer.options.grain = args.grain
         renderer.options.showHouse = args.house; renderer.options.showBuildings = args.buildings
         renderer.options.showLights = args.lights; renderer.options.showTraffic = args.traffic; renderer.options.showAircraft = args.aircraft
+        renderer.options.showHelicopters = args.helicopters; renderer.options.reflections = args.reflections
         renderer.options.quality = args.quality ?? 1
         renderer.options.extinction = args.extinction
         return renderer

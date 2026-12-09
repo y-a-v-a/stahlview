@@ -1,0 +1,361 @@
+{
+  "about": "Which web files and native files are the same feature, and the git blob hash each had when the two sides last agreed. Edit the lists by hand; \"synced\" is written by: node parity/parity.mjs sync <id>. See AGENTS.md.",
+  "sources": {
+    "web": [
+      "src",
+      "index.html"
+    ],
+    "native": [
+      "native/Sources"
+    ]
+  },
+  "features": [
+    {
+      "id": "config",
+      "what": "Every tuned number: camera, timeline, lights, traffic, aircraft, helicopters, reflections",
+      "web": [
+        "src/config.js"
+      ],
+      "native": [
+        "native/Sources/StahlCore/Config.swift"
+      ],
+      "note": "Same names, same values. A changed number here usually needs no other native change.",
+      "synced": {
+        "src/config.js": "5bc3091378a25500e785e629b5f0f87cf3427602",
+        "native/Sources/StahlCore/Config.swift": "db9a92611d5bbcde57141d2f71feb39f17c42aad"
+      }
+    },
+    {
+      "id": "params",
+      "what": "Launch options: URL parameters on the web, command line flags natively",
+      "web": [
+        "src/params.js"
+      ],
+      "native": [
+        "native/Sources/StahlView/Arguments.swift"
+      ],
+      "note": "?house=0 ↔ --no-house, ?t=0.6 ↔ --t 0.6, and so on. Native adds --snapshot, --benchmark, --compare, --size.",
+      "synced": {
+        "src/params.js": "631c7e4ab605bc9a74ea0b29cc531e827a99bf77",
+        "native/Sources/StahlView/Arguments.swift": "fde9a8b84a6f80af5b646dcd1d114f269235b17c"
+      }
+    },
+    {
+      "id": "data",
+      "what": "Decoding data/: meta, terrain grids, lights, buildings, road paths",
+      "web": [
+        "src/data.js"
+      ],
+      "native": [
+        "native/Sources/StahlCore/DataModel.swift"
+      ],
+      "tests": [
+        "native/Tests/StahlCoreTests/FoundationTests.swift"
+      ],
+      "synced": {
+        "src/data.js": "636a081c3646394bbd5c9f09a5afd868da35d1af",
+        "native/Sources/StahlCore/DataModel.swift": "5faa1c6e5ea5337084c15470b5193209e0538a0d"
+      }
+    },
+    {
+      "id": "timeline",
+      "what": "The sunset: sun position, sky and light keyframes over t",
+      "web": [
+        "src/timeline.js"
+      ],
+      "native": [
+        "native/Sources/StahlCore/Timeline.swift"
+      ],
+      "tests": [
+        "native/Tests/StahlCoreTests/FoundationTests.swift"
+      ],
+      "synced": {
+        "src/timeline.js": "bc1ff8bb031ee30438f41279cd2c5c489b7a1aad",
+        "native/Sources/StahlCore/Timeline.swift": "37f0380fd4183cf42246f8dbbcb5768a3a57b7c3"
+      }
+    },
+    {
+      "id": "controls",
+      "what": "Looking around: drag with inertia, zoom, drift, sway",
+      "web": [
+        "src/controls.js"
+      ],
+      "native": [
+        "native/Sources/StahlCore/Controls.swift"
+      ],
+      "tests": [
+        "native/Tests/StahlCoreTests/ControlsTests.swift"
+      ],
+      "synced": {
+        "src/controls.js": "6ee7b87142c6ad78f0e21df8dc3767a52e93d26e",
+        "native/Sources/StahlCore/Controls.swift": "10f39f62b57ffac5069130bdc9c0c950bd0f9fca"
+      }
+    },
+    {
+      "id": "terrain",
+      "what": "The ground mesh and its shader",
+      "web": [
+        "src/terrain.js"
+      ],
+      "native": [
+        "native/Sources/StahlCore/TerrainMesh.swift"
+      ],
+      "note": "The native terrain shader is in ShaderSourceScene.swift (feature \"render\").",
+      "synced": {
+        "src/terrain.js": "cf126435a93516b6f4648c734e87393d08fea209",
+        "native/Sources/StahlCore/TerrainMesh.swift": "9777344d80164236103bdfd248494812d753e198"
+      }
+    },
+    {
+      "id": "lights",
+      "what": "The city lights: sprites, bins, density map, near halos",
+      "web": [
+        "src/lights.js",
+        "src/sectors.js"
+      ],
+      "native": [
+        "native/Sources/StahlCore/CityLights.swift"
+      ],
+      "tests": [
+        "native/Tests/StahlCoreTests/CityLightsTests.swift",
+        "native/Tests/StahlCoreTests/NightAdditionsTests.swift"
+      ],
+      "note": "Vertex buffers are byte for byte the same on both sides.",
+      "synced": {
+        "src/lights.js": "aa4f2188d1df502ee21d8a25597e0a81cd0d8259",
+        "src/sectors.js": "f26726f94e22bcabe179da7767c3a74604dbff40",
+        "native/Sources/StahlCore/CityLights.swift": "6d369407aa1fc16e78d98b6b33546e1df147157c"
+      }
+    },
+    {
+      "id": "lightmap",
+      "what": "Reflections: the lamps baked into three nested maps of light on the ground",
+      "web": [
+        "src/lightmap.js"
+      ],
+      "native": [
+        "native/Sources/StahlCore/LightMap.swift"
+      ],
+      "tests": [
+        "native/Tests/StahlCoreTests/NightAdditionsTests.swift"
+      ],
+      "note": "Texture bytes are the same on both sides.",
+      "synced": {
+        "src/lightmap.js": "496d445e813df1589422c0f5bdb5d90b96e86e73",
+        "native/Sources/StahlCore/LightMap.swift": "645de312cd461d5691e8003b951838f68fd26d18"
+      }
+    },
+    {
+      "id": "buildings",
+      "what": "Building bodies and lit windows",
+      "web": [
+        "src/buildings.js"
+      ],
+      "native": [
+        "native/Sources/StahlCore/Buildings.swift"
+      ],
+      "tests": [
+        "native/Tests/StahlCoreTests/BuildingsTests.swift"
+      ],
+      "synced": {
+        "src/buildings.js": "bec20ae252e7e16ef116357c7e0c4fc2a3c28b40",
+        "native/Sources/StahlCore/Buildings.swift": "c134d32242d0dd22d6b8f232333189756e64c63a"
+      }
+    },
+    {
+      "id": "traffic",
+      "what": "Cars on the roads, their halos and headlight pools",
+      "web": [
+        "src/traffic.js"
+      ],
+      "native": [
+        "native/Sources/StahlCore/Traffic.swift"
+      ],
+      "tests": [
+        "native/Tests/StahlCoreTests/TrafficTests.swift",
+        "native/Tests/StahlCoreTests/NightAdditionsTests.swift"
+      ],
+      "synced": {
+        "src/traffic.js": "06bc6f5af95b46bdc606cfc1e0b855b50a73e62c",
+        "native/Sources/StahlCore/Traffic.swift": "7788a2855e4b1be8eeb9d6151764ca7e7ae3229b"
+      }
+    },
+    {
+      "id": "aircraft",
+      "what": "LAX: two arrival streams and two departures",
+      "web": [
+        "src/aircraft.js"
+      ],
+      "native": [
+        "native/Sources/StahlCore/Aircraft.swift"
+      ],
+      "tests": [
+        "native/Tests/StahlCoreTests/AircraftTests.swift"
+      ],
+      "synced": {
+        "src/aircraft.js": "2a43f0708b02096928575b16f707cfbaa862be8c",
+        "native/Sources/StahlCore/Aircraft.swift": "cb67eb08dd6861aa1fe73cacf4b23f158ef146a3"
+      }
+    },
+    {
+      "id": "helicopters",
+      "what": "Two helicopters: the patrol with its searchlight, and the circuit",
+      "web": [
+        "src/helicopters.js"
+      ],
+      "native": [
+        "native/Sources/StahlCore/Helicopters.swift"
+      ],
+      "tests": [
+        "native/Tests/StahlCoreTests/NightAdditionsTests.swift"
+      ],
+      "synced": {
+        "src/helicopters.js": "27815e22b1393179e5dce84e73181834b97ba58b",
+        "native/Sources/StahlCore/Helicopters.swift": "158fa3bbca797e9f7770405351e13b6ff54f98c9"
+      }
+    },
+    {
+      "id": "house",
+      "what": "The Stahl House: slab, roof, glass, pool",
+      "web": [
+        "src/house.js"
+      ],
+      "native": [
+        "native/Sources/StahlCore/House.swift"
+      ],
+      "tests": [
+        "native/Tests/StahlCoreTests/HouseTests.swift"
+      ],
+      "synced": {
+        "src/house.js": "6e0549550c119a927bfc6f5f4b453d00e5edbcf5",
+        "native/Sources/StahlCore/House.swift": "5b12482ca4ea59073b31fd9ab2c54ba6fe9d0e9f"
+      }
+    },
+    {
+      "id": "sky",
+      "what": "Sky dome, sun, stars",
+      "web": [
+        "src/sky.js"
+      ],
+      "native": [
+        "native/Sources/StahlCore/Stars.swift"
+      ],
+      "tests": [
+        "native/Tests/StahlCoreTests/StarsTests.swift"
+      ],
+      "note": "The native sky shader is in ShaderSourceScene.swift (feature \"render\").",
+      "synced": {
+        "src/sky.js": "3f61580af114aa8bc71fc3622d7d8808363628a0",
+        "native/Sources/StahlCore/Stars.swift": "01359cec82fc22df19cb5b25c9dd224fe820a79c"
+      }
+    },
+    {
+      "id": "render",
+      "what": "The frame: shared shader code and uniforms, every scene shader, draw order",
+      "web": [
+        "src/glsl.js",
+        "src/main.js"
+      ],
+      "native": [
+        "native/Sources/StahlRender/ShaderSourceCommon.swift",
+        "native/Sources/StahlRender/ShaderSourceScene.swift",
+        "native/Sources/StahlRender/Globals.swift",
+        "native/Sources/StahlRender/Renderer.swift",
+        "native/Sources/StahlRender/SceneResources.swift",
+        "native/Sources/StahlView/Engine.swift"
+      ],
+      "tests": [
+        "native/Tests/StahlRenderTests/RendererTests.swift"
+      ],
+      "note": "On the web each module carries its own GLSL; natively all scene shaders are in ShaderSourceScene.swift. So a shader change in src/lights.js, traffic.js, terrain.js … lands here on the native side. Check pictures with --snapshot and --compare (see AGENTS.md).",
+      "synced": {
+        "src/glsl.js": "bcb1c226b3022d642c9677ecb6c8fb5c17fa949b",
+        "src/main.js": "ad2b2ddc58b1dfcc85ea73154a3bc52a8c9e2690",
+        "native/Sources/StahlRender/ShaderSourceCommon.swift": "b80b105e8ca3f60fc6ae081fc10dba8b1b7a6b5d",
+        "native/Sources/StahlRender/ShaderSourceScene.swift": "31d7bf2b0237eb7d21a172aa78666b9e01bf7a6f",
+        "native/Sources/StahlRender/Globals.swift": "16509254a20f545d0e5c3dcaa1cd15693de4a1c2",
+        "native/Sources/StahlRender/Renderer.swift": "314b750610de06e529ce7587f9867666579bfa28",
+        "native/Sources/StahlRender/SceneResources.swift": "149402274e61f066d9616de42a7a9c6853cbb9ba",
+        "native/Sources/StahlView/Engine.swift": "9376ff497fef2c7a14ad9d297e52a5563626e702"
+      }
+    },
+    {
+      "id": "post",
+      "what": "Bloom, tone map, grain",
+      "web": [
+        "src/post.js"
+      ],
+      "native": [
+        "native/Sources/StahlRender/ShaderSourcePost.swift"
+      ],
+      "tests": [
+        "native/Tests/StahlRenderTests/RendererTests.swift"
+      ],
+      "synced": {
+        "src/post.js": "f1569039728fe035259d076e158c8b0f1d0d699e",
+        "native/Sources/StahlRender/ShaderSourcePost.swift": "16f31b6d1a88a8e11e60acce1af44698304d2049"
+      }
+    },
+    {
+      "id": "pacing",
+      "what": "Holding a steady frame rate",
+      "web": [
+        "src/pacer.js"
+      ],
+      "native": [
+        "native/Sources/StahlCore/FrameGovernor.swift"
+      ],
+      "tests": [
+        "native/Tests/StahlCoreTests/FrameGovernorTests.swift"
+      ],
+      "note": "Same aim, different means: the browser paces requestAnimationFrame, the app times presented frames. Not a line by line port.",
+      "synced": {
+        "src/pacer.js": "4ec78ced49488dd31d85e640f8301346a1197685",
+        "native/Sources/StahlCore/FrameGovernor.swift": "33f3b84ebeeb907ded3ebebc5ae36373d9495fe3"
+      }
+    },
+    {
+      "id": "interface",
+      "what": "Title, clock, scrubber, controls panel, credits, keys",
+      "web": [
+        "src/ui.js",
+        "index.html"
+      ],
+      "native": [
+        "native/Sources/StahlView/HUD.swift",
+        "native/Sources/StahlView/StageView.swift",
+        "native/Sources/StahlView/App.swift"
+      ],
+      "note": "Keys and toggles must match: space R − + D H B L C I F S.",
+      "synced": {
+        "src/ui.js": "aa4d9dc0192373bb044aa7110c3f2da248417bda",
+        "index.html": "7dca0fd3436b59d3584ddfe3584492a936ad567d",
+        "native/Sources/StahlView/HUD.swift": "56455c1c7f0800f967a15c1df6127a0187ef35f3",
+        "native/Sources/StahlView/StageView.swift": "597582ea3c446b269e8900cd8c398ebc49916932",
+        "native/Sources/StahlView/App.swift": "9be93a083a8dbe3ab1d86d467c02b88f2b5d05f4"
+      }
+    },
+    {
+      "id": "native-tools",
+      "what": "Stills, benchmark, picture comparison, app icon, plumbing",
+      "web": [],
+      "native": [
+        "native/Sources/StahlView/Headless.swift",
+        "native/Sources/StahlView/DevTools.swift",
+        "native/Sources/StahlView/main.swift",
+        "native/Sources/StahlRender/Snapshot.swift",
+        "native/Sources/StahlCore/Math.swift",
+        "native/Sources/StahlCore/GPUTypes.swift"
+      ],
+      "only": "the browser has its own screenshot, timing and math; nothing to port",
+      "synced": {
+        "native/Sources/StahlView/Headless.swift": "c97e804c9f19e986d47e82a19dd373e4b43c5ccd",
+        "native/Sources/StahlView/DevTools.swift": "f7ef3498b4fc9f4ffcb43d805d0a995986ffbed9",
+        "native/Sources/StahlView/main.swift": "78b8b71efe5a1e6cbd979382f2ca8e5e01f92c84",
+        "native/Sources/StahlRender/Snapshot.swift": "7320c2de4285ab5ea5cd773c4456cf6267c6a330",
+        "native/Sources/StahlCore/Math.swift": "2da3ddafffb5989db1f14d0c75f18f359db193c3",
+        "native/Sources/StahlCore/GPUTypes.swift": "db08e855040988796a784eca53606e1fdebfccb8"
+      }
+    }
+  ]
+}

@@ -96,6 +96,10 @@ in about 90 s and then stays in the night, which is meant to be lingered in.
 screen: `cd native && swift run -c release StahlView`, or `native/scripts/build-app.sh` for
 a `Stahl View.app`. See [native/README.md](native/README.md).
 
+The two versions are kept in step by a map of which files are the same feature:
+`node parity/parity.mjs` says what has changed on one side and not yet on the other. See
+[AGENTS.md](AGENTS.md).
+
 ## URL parameters
 
 | param | meaning |

@@ -59,6 +59,72 @@ final class RendererTests: XCTestCase {
         XCTAssertEqual(c.buildings, 20719)
         XCTAssertEqual(c.buildingTriangles, 725290)
         XCTAssertEqual(c.houseBoxes, 48)
+        XCTAssertEqual(c.halos, 8934)          // as the web version's window.__stats
+        XCTAssertEqual(c.carPools, 1891)
+        XCTAssertEqual(c.carHalos, 382)
+        XCTAssertEqual(c.lightMapSizes, ["2048x2048", "2048x2048", "1024x860"])
+    }
+
+    /// The lamps light the pavement and the walls: with reflections on, the ground between the
+    /// near lights is a little brighter, and nothing else changes (the sky not at all).
+    func testReflectionsLightTheStreets() throws {
+        let r = try renderer()
+        r.options = RenderOptions(); r.options.grain = false
+        r.options.showLights = false; r.options.showTraffic = false; r.options.showAircraft = false; r.options.showHelicopters = false
+        let w = 960, h = 540
+        let f = frame(r, t: 1, heading: 175, pitch: -16, fov: 22)
+        let on = try r.renderPixels(f, width: w, height: h)
+        r.options.reflections = false
+        let off = try r.renderPixels(f, width: w, height: h)
+        let a = mean(on, w, h, x: 0.1...0.9, y: 0.1...0.7), b = mean(off, w, h, x: 0.1...0.9, y: 0.1...0.7)
+        XCTAssertGreaterThan(a.x, b.x * 1.15)
+        XCTAssertGreaterThan(a.x, a.z) // sodium light
+        XCTAssertLessThan(a.x, 40)     // faint: streets under the lights, not a lit model
+        // at dusk, before the lamps are struck, there is nothing to reflect
+        let d = frame(r, t: 0, heading: 175, pitch: -16, fov: 22)
+        let duskOff = try r.renderPixels(d, width: w, height: h)
+        r.options.reflections = true
+        let duskOn = try r.renderPixels(d, width: w, height: h)
+        XCTAssertEqual(duskOn, duskOff)
+        r.options = RenderOptions()
+    }
+
+    /// The near lamps get a soft glow, the nearest cars too, and cars throw a pool of light on the road.
+    func testHalosAndHeadlightPools() throws {
+        let r = try renderer()
+        r.options = RenderOptions(); r.options.grain = false; r.options.bloom = false
+        r.options.showAircraft = false; r.options.showHelicopters = false
+        let w = 960, h = 540
+        let f = frame(r, t: 1, heading: 175, pitch: -16, fov: 22)
+        _ = try r.renderPixels(f, width: w, height: h)
+        XCTAssertEqual(r.lastStats.halosDrawn, 8934)
+        r.options.quality = 0.5
+        _ = try r.renderPixels(f, width: w, height: h)
+        XCTAssertLessThan(r.lastStats.halosDrawn, 4800); XCTAssertGreaterThan(r.lastStats.halosDrawn, 4100)
+        r.options = RenderOptions()
+    }
+
+    /// The patrol's searchlight: a beam in the air and a patch on the ground, there only
+    /// when helicopters are shown.
+    func testHelicopterSearchlight() throws {
+        let r = try renderer()
+        r.options = RenderOptions(); r.options.grain = false; r.options.bloom = false
+        r.options.showLights = false; r.options.showTraffic = false; r.options.showAircraft = false
+        let w = 1280, h = 720
+        // t = 12 s: the patrol is on its first orbit, south of the house, searchlight on
+        let f = frame(r, t: 1, heading: 163, pitch: -5, fov: 14, time: 12)
+        let with = try r.renderPixels(f, width: w, height: h)
+        r.options.showHelicopters = false
+        let without = try r.renderPixels(f, width: w, height: h)
+        var changed = 0, brighter = 0
+        for i in stride(from: 0, to: with.count, by: 4) where with[i + 2] != without[i + 2] || with[i + 1] != without[i + 1] {
+            changed += 1
+            if with[i + 1] > without[i + 1] { brighter += 1 }
+        }
+        XCTAssertGreaterThan(changed, 200)                       // lights, beam, patch
+        XCTAssertLessThan(changed, w * h / 50)                   // and nothing else
+        XCTAssertGreaterThan(Double(brighter) / Double(changed), 0.95) // it only adds light
+        r.options = RenderOptions()
     }
 
     func testNightFrame() throws {

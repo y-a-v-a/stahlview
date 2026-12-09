@@ -188,6 +188,11 @@ public struct CityLights {
     /// sector key of each bin, parallel to `bins`
     public var keys: [Int]
     public var total: Int
+    /// The lamps close under the house, in file order: they are drawn a second time as a wide
+    /// soft glow around their dab (lights.js "halos"). Windows, beacons and signals have none.
+    public var haloVertices: [LightVertex]
+    /// original file indices of the halo lights, ascending
+    public var haloIds: [UInt32]
 
     /// lights.js createLights, CPU part (no relocation: CONFIG.buildings.relocateLights is unset on the web).
     public init(lights L: DecodedLights, terrain: Terrain) {
@@ -251,6 +256,17 @@ public struct CityLights {
             bins.append(LightBin(range: DrawRange(start: lo, count: hi - lo, bounds: bounds.sphere), ids: Array(ids[lo..<hi])))
             keys.append(s)
         }
+        // the halos: the lamps within reach of the near growth, in file order
+        let eyeE = CONFIG.camera.position.e, eyeN = CONFIG.camera.position.n
+        let reach = Double(CONFIG.lights.nearGrowStart) * 1.02
+        var halos: [LightVertex] = [], haloIds: [UInt32] = []
+        for i in 0..<n {
+            let v = file[i]
+            if v.kind == 7 || v.kind == 8 || v.kind == 9 { continue }
+            if LightsJS.hypot(Double(v.x) - eyeE, -Double(v.z) - eyeN) < reach { halos.append(v); haloIds.append(UInt32(i)) }
+        }
+        self.haloVertices = halos
+        self.haloIds = haloIds
         self.vertices = verts
         self.bins = bins
         self.keys = keys
@@ -260,15 +276,15 @@ public struct CityLights {
     /// lights.js setQuality: how many of each bin's vertices to draw for a quality 0…1
     /// (each bin's prefix = its lights among the first ⌊n·q⌋ of the file), and the
     /// brightness gain n/count that keeps the city's total light constant.
-    public func drawCounts(quality q: Double) -> (counts: [Int], gain: Float) {
+    public func drawCounts(quality q: Double) -> (counts: [Int], halos: Int, gain: Float) {
         let count = max(1, Int((Double(total) * q).rounded(.down)))
         let c = UInt32(clamping: count)
-        let counts = bins.map { b -> Int in
-            var lo = 0, hi = b.ids.count
-            while lo < hi { let mid = (lo + hi) >> 1; if b.ids[mid] < c { lo = mid + 1 } else { hi = mid } }
+        func prefix(_ ids: [UInt32]) -> Int {
+            var lo = 0, hi = ids.count
+            while lo < hi { let mid = (lo + hi) >> 1; if ids[mid] < c { lo = mid + 1 } else { hi = mid } }
             return lo
         }
-        return (counts, Float(Double(total) / Double(count)))
+        return (bins.map { prefix($0.ids) }, prefix(haloIds), Float(Double(total) / Double(count)))
     }
 }
 

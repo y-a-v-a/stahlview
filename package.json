@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
-    "mock": "node tools-mock/make-mock.mjs"
+    "mock": "node tools-mock/make-mock.mjs",
+    "parity": "node parity/parity.mjs"
   },
   "author": "Vincent Bruijn",
   "license": "MIT"
