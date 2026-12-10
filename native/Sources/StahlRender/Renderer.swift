@@ -18,6 +18,9 @@ public struct RenderOptions: Equatable {
     public var showLights = true
     public var showTraffic = true
     public var showAircraft = true
+    public var showHelicopters = true
+    /// The lamps' light on the pavement, the water and the walls, and the road in the headlights.
+    public var reflections = true
     /// Fraction of the city's lights drawn (any prefix of lights.bin is a uniform subsample; brightness is compensated).
     public var quality: Double = 1
     /// Per-channel extinction of the lights with distance (CONFIG.atmosphere.extinction: blue dies
@@ -32,6 +35,7 @@ public struct FrameStats {
     public var drawCalls = 0
     public var lightsDrawn = 0
     public var lightBinsDrawn = 0
+    public var halosDrawn = 0
     public var terrainChunksDrawn = 0
     public var buildingChunksDrawn = 0
 }
@@ -50,9 +54,12 @@ public final class Renderer {
 
     private let library: MTLLibrary, preciseLibrary: MTLLibrary
     private var pTerrain, pBuilding, pHouse, pPool, pSky, pStars, pLights, pCars, pAircraft, pGlass: MTLRenderPipelineState!
+    private var pLightHalos, pCarHalos, pCarPools, pBeam: MTLRenderPipelineState!
     private var pDown, pUp, pComposite: MTLRenderPipelineState!
     private let dsSolid, dsRead, dsNone: MTLDepthStencilState
-    private let linearClamp: MTLSamplerState
+    private let linearClamp: MTLSamplerState, lightMapSampler: MTLSamplerState
+    private var beamBuffers: [MTLBuffer] = []
+    static let airLightCount = AircraftSystem.lightCount + HelicopterSystem.lightCount
 
     // per-frame dynamic data, three deep so a frame in flight is never overwritten
     private static let ring = 3
@@ -85,14 +92,17 @@ public final class Renderer {
         let sd = MTLSamplerDescriptor()
         sd.minFilter = .linear; sd.magFilter = .linear; sd.sAddressMode = .clampToEdge; sd.tAddressMode = .clampToEdge
         linearClamp = device.makeSamplerState(descriptor: sd)!
+        sd.mipFilter = .linear; sd.maxAnisotropy = 8
+        lightMapSampler = device.makeSamplerState(descriptor: sd)!
 
         starCount = Stars.catalog.count + 1
         for _ in 0..<Renderer.ring {
             guard let g = device.makeBuffer(length: 4096, options: .storageModeShared),
                   let s = device.makeBuffer(length: starCount * MemoryLayout<StarVertex>.stride, options: .storageModeShared),
-                  let a = device.makeBuffer(length: AircraftSystem.lightCount * MemoryLayout<AircraftVertex>.stride, options: .storageModeShared)
+                  let a = device.makeBuffer(length: Renderer.airLightCount * MemoryLayout<AircraftVertex>.stride, options: .storageModeShared),
+                  let b = device.makeBuffer(length: 4 * MemoryLayout<BeamVertex>.stride, options: .storageModeShared)
             else { throw RenderError.allocation("frame buffers") }
-            globalsBuffers.append(g); starBuffers.append(s); aircraftBuffers.append(a)
+            globalsBuffers.append(g); starBuffers.append(s); aircraftBuffers.append(a); beamBuffers.append(b)
         }
         try buildPipelines()
     }
@@ -102,7 +112,7 @@ public final class Renderer {
     /// functions in `preciseFunctions` come from an IEEE-strict build: the traffic's phase
     /// arithmetic must not be reordered (cars would step at clock-block boundaries), and the
     /// bloom's NaN guards must not be optimized away.
-    static let preciseFunctions: Set<String> = ["car_vert", "down_frag", "up_frag", "composite_frag"]
+    static let preciseFunctions: Set<String> = ["car_vert", "car_halo_vert", "car_pool_vert", "down_frag", "up_frag", "composite_frag"]
 
     static func makeLibrary(device: MTLDevice, precise: Bool) throws -> MTLLibrary {
         let opts = MTLCompileOptions()
@@ -162,6 +172,10 @@ public final class Renderer {
         pCars = try scenePipeline("car_vert", "sprite_frag", .additive, label: "traffic")
         pAircraft = try scenePipeline("aircraft_vert", "sprite_frag", .additive, label: "aircraft")
         pGlass = try scenePipeline("glass_vert", "glass_frag", .premultiplied, label: "glass")
+        pLightHalos = try scenePipeline("light_halo_vert", "sprite_frag", .additive, label: "light halos")
+        pCarHalos = try scenePipeline("car_halo_vert", "sprite_frag", .additive, label: "car halos")
+        pCarPools = try scenePipeline("car_pool_vert", "sprite_frag", .additive, label: "car pools")
+        pBeam = try scenePipeline("beam_vert", "beam_frag", .additive, label: "searchlight beam")
         pDown = try postPipeline("down_frag", format: Renderer.hdrFormat, label: "bloom down")
         pUp = try postPipeline("up_frag", format: Renderer.hdrFormat, label: "bloom up")
         pComposite = try postPipeline("composite_frag", format: outputFormat, label: "composite")
@@ -219,8 +233,24 @@ public final class Renderer {
         // ---- per-frame data ----
         ringIndex = (ringIndex + 1) % Renderer.ring
         let lightDraw = scene.cityLights.drawCounts(quality: min(1, max(0.01, options.quality)))
+        // what flies: aircraft and helicopters share one small bank of light points
+        var airLights = options.showAircraft ? scene.aircraft.lights(at: input.time) : [AircraftVertex](repeating: .off, count: AircraftSystem.lightCount)
+        var air = AirGlobals()
+        var beam: [BeamVertex]?
+        if options.showHelicopters {
+            let (focal, dpr) = GlobalsBlock.optics(input: input, sceneHeight: size.h, renderScale: effectiveScale)
+            let p = input.camera.position
+            let h = scene.helicopters.frame(at: input.time, eye: SIMD3(Double(p.x), Double(p.y), Double(p.z)), focal: Double(focal), pixelRatio: Double(dpr),
+                                            lightsVisibility: Double(SkyState(sunElevation: input.sunElevation).lightsVisibility))
+            airLights += h.lights
+            air = AirGlobals(search: h.search, searchColor: h.searchColor, beamColor: h.beamColor, beamTaper: h.beamTaper)
+            if h.beamVisible { beam = h.beam }
+        } else {
+            airLights += [AircraftVertex](repeating: .off, count: HelicopterSystem.lightCount)
+        }
         let block = GlobalsBlock.assemble(input: input, statics: scene.statics, sceneWidth: size.w, sceneHeight: size.h,
-                                          renderScale: effectiveScale, qualityGain: lightDraw.gain, trafficOn: options.showTraffic, extinction: options.extinction)
+                                          renderScale: effectiveScale, qualityGain: lightDraw.gain, trafficOn: options.showTraffic, extinction: options.extinction,
+                                          reflections: options.reflections, air: air)
         let gbuf = globalsBuffers[ringIndex]
         precondition(block.byteCount <= gbuf.length)
         block.floats.withUnsafeBytes { gbuf.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
@@ -228,9 +258,10 @@ public final class Renderer {
         let stars = Stars.vertices(sunElevation: input.sunElevation)
         let sbuf = starBuffers[ringIndex]
         stars.withUnsafeBytes { sbuf.contents().copyMemory(from: $0.baseAddress!, byteCount: min($0.count, sbuf.length)) }
-        let planes = scene.aircraft.lights(at: input.time)
         let abuf = aircraftBuffers[ringIndex]
-        planes.withUnsafeBytes { abuf.contents().copyMemory(from: $0.baseAddress!, byteCount: min($0.count, abuf.length)) }
+        airLights.withUnsafeBytes { abuf.contents().copyMemory(from: $0.baseAddress!, byteCount: min($0.count, abuf.length)) }
+        let bbuf = beamBuffers[ringIndex]
+        if let beam { beam.withUnsafeBytes { bbuf.contents().copyMemory(from: $0.baseAddress!, byteCount: min($0.count, bbuf.length)) } }
 
         var cam = input.camera
         cam.aspect = Float(size.w) / Float(size.h)
@@ -259,6 +290,8 @@ public final class Renderer {
         enc.setFragmentBuffer(gbuf, offset: 0, index: 1)
         enc.setFragmentTexture(scene.density, index: 0)
         enc.setFragmentSamplerState(linearClamp, index: 0)
+        for (i, t) in scene.lightMaps.enumerated() { enc.setFragmentTexture(t, index: 1 + i) }
+        enc.setFragmentSamplerState(lightMapSampler, index: 1)
 
         func drawChunks(_ mesh: ChunkedMesh) -> Int {
             var visible = 0
@@ -331,18 +364,44 @@ public final class Renderer {
                 enc.drawPrimitives(type: .point, vertexStart: bin.range.start, vertexCount: n)
                 stats.drawCalls += 1; stats.lightBinsDrawn += 1; stats.lightsDrawn += n
             }
+            // the soft glow of the lamps close under the house
+            if CONFIG.lights.nearHalo > 0, lightDraw.halos > 0, let halos = scene.haloBuffer {
+                enc.setRenderPipelineState(pLightHalos)
+                enc.setVertexBuffer(halos, offset: 0, index: 0)
+                enc.drawPrimitives(type: .point, vertexStart: 0, vertexCount: lightDraw.halos)
+                stats.drawCalls += 1; stats.halosDrawn += lightDraw.halos
+            }
         }
         if options.showTraffic, let cars = scene.carBuffer, let paths = scene.pathBuffer {
+            enc.setVertexBuffer(paths, offset: 0, index: 2)
+            // the road in the headlights, the glow of the nearest cars, then the cars themselves
+            if options.reflections, CONFIG.traffic.pool.gain > 0, let pools = scene.carPoolBuffer {
+                enc.setRenderPipelineState(pCarPools)
+                enc.setVertexBuffer(pools, offset: 0, index: 0)
+                enc.drawPrimitives(type: .point, vertexStart: 0, vertexCount: scene.carPoolCount)
+                stats.drawCalls += 1
+            }
+            if CONFIG.lights.nearHalo > 0, let halos = scene.carHaloBuffer {
+                enc.setRenderPipelineState(pCarHalos)
+                enc.setVertexBuffer(halos, offset: 0, index: 0)
+                enc.drawPrimitives(type: .point, vertexStart: 0, vertexCount: scene.carHaloCount)
+                stats.drawCalls += 1
+            }
             enc.setRenderPipelineState(pCars)
             enc.setVertexBuffer(cars, offset: 0, index: 0)
-            enc.setVertexBuffer(paths, offset: 0, index: 2)
             enc.drawPrimitives(type: .point, vertexStart: 0, vertexCount: scene.carCount)
             stats.drawCalls += 1
         }
-        if options.showAircraft {
+        if options.showAircraft || options.showHelicopters {
             enc.setRenderPipelineState(pAircraft)
             enc.setVertexBuffer(abuf, offset: 0, index: 0)
-            enc.drawPrimitives(type: .point, vertexStart: 0, vertexCount: AircraftSystem.lightCount)
+            enc.drawPrimitives(type: .point, vertexStart: 0, vertexCount: Renderer.airLightCount)
+            stats.drawCalls += 1
+        }
+        if beam != nil {
+            enc.setRenderPipelineState(pBeam)
+            enc.setVertexBuffer(bbuf, offset: 0, index: 0)
+            enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
             stats.drawCalls += 1
         }
         // the glass, last: over the city lights seen through it

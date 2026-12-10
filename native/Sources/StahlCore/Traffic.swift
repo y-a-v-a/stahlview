@@ -13,6 +13,12 @@ public struct TrafficSystem {
     /// length; all paths' points in order (also paths shorter than 60 m, which get no cars).
     public var pathPoints: [PathPoint]
     public var cars: [CarVertex]
+    /// The cars on roads that come within the near-glow distance of the house: drawn a second
+    /// time as a soft halo (as the lamps there are).
+    public var haloCars: [CarVertex]
+    /// The cars on roads that come within CONFIG.traffic.pool.range of the house: drawn once
+    /// more as the patch of road their headlights light ahead of them.
+    public var poolCars: [CarVertex]
 
     public init(paths: [TrafficPath], terrain: Terrain, density: Double = 1) {
         self.init(paths: paths, terrain: terrain, density: density, maxCars: CONFIG.traffic.maxCars)
@@ -26,18 +32,21 @@ public struct TrafficSystem {
         points.reserveCapacity(totalPts)
         // one car as JS keeps it before packing:
         // [start, count, length, dir, phase, speed, lane, rand, cls, waves, wavePhase, waveAmp, fade]
-        struct Car { var start, n: Int; var len, dir, phase, speed, lane, rand: Double; var cls, waves: Int; var wavePhase, waveAmp, fade: Double }
+        struct Car { var start, n: Int; var len, dir, phase, speed, lane, rand: Double; var cls, waves: Int; var wavePhase, waveAmp, fade, nearest: Double }
         var list: [Car] = []
         var rng = LCG(seed: 12345)
         var o = 0
+        let eyeE = CONFIG.camera.position.e, eyeN = CONFIG.camera.position.n
         for p in paths {
             let n = p.pts.count / 2
             guard n > 0 else { continue }
             let start = o
             // the points are float32 (as JS' Float32Array); the length accumulates in double
             var len = 0.0, pe = Double(p.pts[0]), pn = Double(p.pts[1])
+            var nearest = Double.infinity // how close this road comes to the house
             for k in 0..<n {
                 let e = Double(p.pts[k * 2]), no = Double(p.pts[k * 2 + 1])
+                nearest = min(nearest, trafficJSHypot(e - eyeE, no - eyeN))
                 len += trafficJSHypot(e - pe, no - pn); pe = e; pn = no
                 points.append(PathPoint(x: Float(e), y: Float(terrain.height(e, no) + 1.2), z: Float(-no), len: Float(len)))
                 o += 1
@@ -65,7 +74,7 @@ public struct TrafficSystem {
                     let speed = spec.speed.0 + (spec.speed.1 - spec.speed.0) * rng.next()
                     let rand = rng.next()
                     list.append(Car(start: start, n: n, len: len, dir: dir, phase: phase, speed: speed, lane: lane, rand: rand,
-                                    cls: cls, waves: waves, wavePhase: wavePhase, waveAmp: waveAmp, fade: fade))
+                                    cls: cls, waves: waves, wavePhase: wavePhase, waveAmp: waveAmp, fade: fade, nearest: nearest))
                 }
             }
         }
@@ -79,7 +88,7 @@ public struct TrafficSystem {
             list.removeLast(list.count - maxCars)
         }
         pathPoints = points
-        cars = list.map { c in
+        func pack(_ c: Car) -> CarVertex {
             let length = Float(c.len), speed = Float(c.speed), waves = Float(c.waves)
             // Deliberate deviation from JS: JS takes fround() of the double rate. Here the rates are
             // computed in float32 exactly as the shader computes the remainder term
@@ -92,6 +101,9 @@ public struct TrafficSystem {
                              waves: waves, wavePhase: Float(c.wavePhase), waveAmp: Float(c.waveAmp), fade: Float(c.fade),
                              stepFlow: TrafficSystem.blockStep(flowRate), stepWave: TrafficSystem.blockStep(waveRate))
         }
+        cars = list.map(pack)
+        haloCars = list.filter { $0.nearest < Double(CONFIG.lights.nearGrowStart) }.map(pack)
+        poolCars = list.filter { $0.nearest < Double(C.pool.range) }.map(pack)
     }
 
     /// Cycles gained per clock block as a 32-bit fraction: round(fract(64 · rate) · 2³²), where

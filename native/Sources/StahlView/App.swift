@@ -112,7 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let fs2 = NSMenuItem(title: "Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f"); fs2.keyEquivalentModifierMask = [.command, .control]
         fs2.isAlternate = false; fs2.isHidden = true; fs2.allowsKeyEquivalentWhenHidden = true
         add("View", [item("Drift", #selector(drift(_:)), "d"), .separator(),
-                     item("House", #selector(house(_:)), "h"), item("Buildings", #selector(buildings(_:)), "b"), .separator(),
+                     item("House", #selector(house(_:)), "h"), item("Buildings", #selector(buildings(_:)), "b"), item("Reflections", #selector(reflections(_:)), "l"), .separator(),
                      item("Steady Frames", #selector(steady(_:))), item("Controls", #selector(controls(_:)), "c"), item("Credits", #selector(showCredits(_:)), "i"),
                      .separator(), fs, fs2])
         let mini = NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"); mini.keyEquivalentModifierMask = .command
@@ -128,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func drift(_ s: Any?) { engine.perform(.drift) }
     @objc func house(_ s: Any?) { engine.perform(.house) }
     @objc func buildings(_ s: Any?) { engine.perform(.buildings) }
+    @objc func reflections(_ s: Any?) { engine.perform(.reflections) }
     @objc func steady(_ s: Any?) { engine.perform(.steady) }
     @objc func controls(_ s: Any?) { engine.hud.panelOpen.toggle() }
     @objc func showCredits(_ s: Any?) { engine.hud.creditsOpen.toggle() }
@@ -155,6 +156,7 @@ extension AppDelegate: NSMenuItemValidation {
         case #selector(drift(_:)): m.state = hud.drift ? .on : .off
         case #selector(house(_:)): m.state = hud.house ? .on : .off
         case #selector(buildings(_:)): m.state = hud.buildings ? .on : .off; return args.buildings
+        case #selector(reflections(_:)): m.state = hud.reflections ? .on : .off; return args.reflections
         case #selector(steady(_:)): m.state = hud.steady ? .on : .off
         case #selector(setSpeed(_:)): m.state = hud.speedIndex == m.tag ? .on : .off
         case #selector(play(_:)): m.title = hud.playing ? "Pause" : "Play"

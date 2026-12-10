@@ -24,6 +24,7 @@ dependencies.
 | − + | slower, faster (down to real time) |
 | D | slow drift of the gaze |
 | H, B | house, building bodies |
+| L | reflections of the lamps on streets and walls |
 | C, I | controls, credits |
 | F, esc | full screen |
 | S | save a 4K still |
@@ -32,7 +33,7 @@ The display is kept awake while the app runs; the interface and the cursor disap
 you sit still. Drift, speed, the toggles and full screen are remembered.
 
 Command line flags mirror the web version's URL parameters (`--t 0.6 --paused --heading 200
---fov 24 --drift --no-house --fullscreen` …; see `Sources/StahlView/Arguments.swift`), plus:
+--fov 24 --drift --no-house --no-reflections --no-helicopters --fullscreen` …; see `Sources/StahlView/Arguments.swift`), plus:
 
     StahlView --snapshot out.png --size 3840x2160 --t 0.7     # a still, no window
     StahlView --benchmark 300 --size 2560x1440 --t 1          # GPU time per frame
@@ -44,14 +45,21 @@ sprites with their own vertex shader; this scene is a handful of custom shaders,
 what Metal is for.
 
 - `StahlCore` — no graphics: configuration, data decoding, the sunset timeline, the camera,
-  and the geometry builders (terrain, lights, buildings, traffic, aircraft, stars, house).
+  and the geometry builders (terrain, lights, buildings, traffic, aircraft, helicopters,
+  stars, house) and the light map.
   Each is tested against the JavaScript it was ported from, on the real data; the light,
-  building and traffic buffers come out byte for byte the same.
+  building and traffic buffers and the light map come out byte for byte the same.
 - `StahlRender` — the renderer. The whole scene goes into one 4× multisampled HDR pass with
   reversed floating-point depth (memoryless, resolved once), then a 7-level bloom and the
   filmic tone map. Terrain chunks and light bins are culled against the frustum. Shaders
   are Metal Shading Language, compiled at launch, so there is no build step beyond
   `swift build`.
+- The night's finer points follow the web version: the lamps are baked at launch into three
+  nested maps of the light they throw on the ground (about a second, on all cores), which
+  the terrain and the buildings read, so streets and facades glow faintly under them; lamps
+  and cars close under the house get a soft halo, cars a pool of light on the road; two
+  streams of arrivals descend side by side into LAX; and two helicopters are out, one
+  circling with a searchlight, one flying its circuit over the basin.
 - `StahlView` — the app: an AppKit window, a display link, input, the interface in SwiftUI.
 
 Frames are timed by when they reach the glass. If the display's refresh cannot be held, a
