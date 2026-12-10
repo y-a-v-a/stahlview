@@ -40,13 +40,14 @@ export function clockMinutesForElevation(el) {
 export function clockString(el) {
   const m = clockMinutesForElevation(el);
   let hh = Math.floor(m / 60) % 24; const mm = Math.floor(m % 60);
+  if (TL.clock24) return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
   const ap = hh >= 12 ? 'PM' : 'AM'; hh = hh % 12 || 12;
   return `${hh}:${String(mm).padStart(2, '0')} ${ap}`;
 }
 
-// Local sidereal time (hours) on Dec 1 2026 at the house for a clock time (minutes, PST).
+// Local sidereal time (hours) on Dec 1 2026 at the eye for a clock time (minutes, local standard time).
 export function siderealHours(minutesPST) {
-  const utHours = minutesPST / 60 + 8;                   // PST = UT − 8
+  const utHours = minutesPST / 60 - TL.utcOffset;        // PST = UT − 8
   const jd = 2461375.5 + utHours / 24;                   // JD of 2026-12-01 00:00 UT is 2461375.5
   const gmst = 18.697374558 + 24.06570982441908 * (jd - 2451545.0);
   return (((gmst + TL.longitude / 15) % 24) + 24) % 24;

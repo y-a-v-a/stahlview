@@ -16,22 +16,58 @@ over the flats a police helicopter circles with its searchlight on the ground.
 
 three.js (WebGL2), plain ES modules, no build step, no network at runtime.
 
+## Schiphol Tower
+
+![Schiphol from its control tower at night](docs/schiphol-night.png)
+
+A second piece on the same engine: the same December dusk, 9000 km away, seen from the
+cab of the control tower of Amsterdam Airport Schiphol (`schiphol.html`, or `/schiphol`).
+The view turns all the way round: the piers and aprons at the foot of the tower, six
+runways in the polder around them, Amsterdam on the horizon in the north-east, the
+greenhouses of Aalsmeer in the south, ditches and lakes holding the last of the sky.
+
+![Dusk: the field has just been switched on](docs/schiphol-dusk.png)
+
+Everything is where it is in the world. The airfield comes from OpenStreetMap, where some
+ten thousand of its lights are mapped one by one — runway edges and centre lines, touchdown
+zones, approach systems, the green centre lines and blue edges of the taxiways, stop bars —
+and what is not mapped is completed to the ICAO patterns. The buildings have their real
+heights (3DBAG); the piers are glass from end to end, the offices have their lit windows.
+As the light goes, the tower switches the field on, runway by runway, and the floodlights
+of the aprons come up.
+
+And the field works. Aircraft come down the glide path to the Polderbaan and the
+Zwanenburgbaan, a string of landing lights in the north; they roll out, leave by a real
+exit and taxi over the real taxiways to a stand. Others are pushed back, taxi out, wait
+their turn and take off from the Kaagbaan and the Aalsmeerbaan. None of them is modelled:
+an aircraft is its lights — red and green in their proper sectors, the beacons, the
+strobes, the taxi light and its patch on the pavement, the lit fin, a row of cabin windows
+— and, where the floodlights fall on it, a pale shape on the apron. Tugs and buses with
+amber beacons go about between them.
+
+![The evening arrivals on final for the Zwanenburgbaan](docs/schiphol-approach.png)
+
+The traffic is invented (a seeded simulation, the same every time); the runway use is a
+real one, for a south-westerly wind. Not for navigation.
+
 ## Run
 
 ```sh
-npm start            # → http://localhost:8022/
+npm start            # → http://localhost:8022/  and  http://localhost:8022/schiphol
 ```
 
 Any static file server works (`python3 -m http.server`); all URLs are relative, so
 the folder can be published as-is on GitHub Pages. The map data in `data/` is
-~8.5 MB and is fetched once with a hairline progress bar.
+~8.5 MB (Schiphol: ~10 MB in `data/schiphol/`) and is fetched once with a hairline
+progress bar.
 
 ### Deploying to Vercel
 
 The repository deploys as it is: a static site with no build step. `vercel.json` says so
 (no framework, no install or build command, so the repository root is served) and
 `.vercelignore` leaves the data pipeline, the mock tools, the screenshots and the local
-server out of the upload, so only `index.html`, `src/`, `vendor/` and `data/` are served.
+server out of the upload, so only `index.html`, `schiphol.html`, `src/`, `vendor/` and
+`data/` are served (`cleanUrls` makes the second page `/schiphol`).
 Either import the Git repository in the Vercel dashboard (no settings to change), or run
 `npx vercel` in this folder for a preview and `npx vercel --prod` for production.
 
@@ -90,13 +126,21 @@ The two versions are kept in step by a map of which files are the same feature:
 
 Example screenshot state: `?t=1&paused=1&time=12&heading=116&fov=12&ui=0`.
 
+The same parameters work on `schiphol.html` (defaults there: heading 118, pitch −8.5,
+fov 44; `house=0` hides the cab; there are no helicopters). `tools/shot.mjs` takes such
+a frame with headless Chrome: `node tools/shot.mjs out.png "?t=1&paused=1&time=12" --page schiphol.html`.
+
 ## Files
 
 ```
-index.html          page, import map, UI markup
+index.html          page, import map, UI markup: Los Angeles
+schiphol.html       the same page for Schiphol (`<html data-scene="schiphol">`)
 server.mjs          tiny static server for `npm start`
+src/scene.js        which of the two pieces this page is
 src/config.js       ALL art direction: sky keyframes, palette, per-kind gains/sizes,
                     extinction, twinkle, traffic, aircraft, house dimensions, post
+src/config.schiphol.js  what differs at Schiphol, laid over config.js: place and time,
+                    the airfield's light kinds, the cab, the traffic of the airfield
 src/main.js         setup, render loop, auto quality, context loss, debug labels
 src/params.js       URL parameters
 src/data.js         loader (progress), terrain height grids, binary decoders
@@ -119,6 +163,10 @@ src/aircraft.js     LAX arrivals on the 3° glideslope, one stream to each runwa
                     and departures; the light bank everything that flies is drawn from
 src/helicopters.js  a police helicopter with its searchlight, and one on a long circuit
 src/house.js        the living-room corner: steel, glass sheen, polished floor, pool
+src/tower.js        Schiphol: the cab of the control tower — leaning glass, the desk and its screens
+src/airport.js      Schiphol: the airfield at work — a seeded simulation of arrivals, taxiing
+                    over the real taxiway graph, turnarounds, pushbacks and departures; the
+                    aircraft's lights and pale bodies; the vehicles on the apron roads
 src/post.js         the scene passes (MSAA solids, optional sprite overlay pass), then
                     HDR → 7-mip bloom → filmic tone map, vignette, grain, dither
 src/pacer.js        frame pacing: an even frame rate the renderer can hold, found by watching
@@ -127,6 +175,8 @@ src/controls.js     drag / zoom / idle sway / drift
 src/ui.js           title, clock, scrubber, keys, controls panel, cursor hiding
 vendor/three/       three.js r187 (three.module.js + three.core.js), MIT
 tools/              the data pipeline (separate; see tools/DATA_FORMAT.md)
+tools/schiphol/     the pipeline for data/schiphol/ (see its README)
+tools/shot.mjs      screenshots with headless Chrome, and a pixel diff of two of them
 tools-mock/         `npm run mock` writes plausible fake data to data-mock/;
                     make-buildings-mock.mjs writes a synthetic buildings.bin next to the real data (data-bmock/)
 ```
@@ -286,6 +336,10 @@ straight after 14 minutes of that load the machine was back at a clean 70 fps.
   under those licenses; the MIT license below covers the code only. Elevation: AWS Terrain Tiles (Mapzen / Terrarium;
   sources include USGS 3DEP, SRTM, GMTED, ETOPO1). See `tools/` and
   `tools/DATA_FORMAT.md` for how `data/` is produced.
+- Schiphol: the airfield and its lights © OpenStreetMap contributors (ODbL), the extract is
+  in `tools/schiphol/osm/`; building heights around the airport from
+  [3DBAG](https://3dbag.nl) (3D geoinformation research group, TU Delft, and 3DGI; CC BY 4.0).
+  The piece is independent work, not affiliated with Royal Schiphol Group or LVNL.
 - [three.js](https://threejs.org) (MIT).
 - The Stahl House, Case Study House #22, by Pierre Koenig (1959–60); the house model here
   is a simplified, approximate homage built on its real footprint.

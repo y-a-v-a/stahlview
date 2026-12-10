@@ -14,6 +14,9 @@ import { createTraffic } from './traffic.js';
 import { createAircraft, createLightBank, aircraftLightCount } from './aircraft.js';
 import { createHelicopters, helicopterLightCount } from './helicopters.js';
 import { createHouse } from './house.js';
+import { createTower } from './tower.js';
+import { createAirport } from './airport.js';
+import { setGroundMaps } from './terrain.js';
 import { Post, OVERLAY_LAYER } from './post.js';
 import { LookControls, sway } from './controls.js';
 import { UI } from './ui.js';
@@ -21,6 +24,8 @@ import { Pacer } from './pacer.js';
 
 const D2R = Math.PI / 180;
 const C = CONFIG.camera;
+const SC = CONFIG.scene;
+const LOG = `[${SC.log}]`;
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false });
 renderer.autoClear = false;
@@ -97,7 +102,7 @@ const controls = new LookControls(canvas, { heading: PARAMS.heading ?? C.heading
 controls.onActivity = () => ui.activity();
 controls.drift = PARAMS.drift;
 
-let post, house, buildings, lights, traffic, aircraft, helicopters, airLights, stars, sky, meta, quality = 1;
+let post, house, buildings, lights, traffic, aircraft, helicopters, airport, airLights, stars, sky, meta, quality = 1;
 let dpr = 1;
 let bufW = 1, bufH = 1;
 let renderScale = 1; // internal resolution relative to the display's, lowered by the pacer when it must
@@ -107,7 +112,7 @@ const displayDpr = () => PARAMS.dpr ?? Math.min(window.devicePixelRatio || 1, 2)
 const splitByDefault = () => PARAMS.split ?? displayDpr() >= 2;
 
 // Steady frames first: see pacer.js. A level is { k (refreshes per frame), scale }.
-const STEADY = 'stahlview.steady';
+const STEADY = `${SC.log}.steady`;
 const stored = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const sizeKey = () => `${window.innerWidth}x${window.innerHeight}@${displayDpr()}`;
 const pacer = new Pacer({
@@ -116,7 +121,7 @@ const pacer = new Pacer({
     renderScale = level.scale;
     resize(false);
     qAcc = 0; qN = 0; qQuietUntil = performance.now() + 3000; // the switch itself stalls a few frames
-    console.info(`[stahlview] ${(1000 / (level.k * pacer.P)).toFixed(0)} fps at ${Math.round(level.scale * 100)}% resolution`);
+    console.info(`${LOG} ${(1000 / (level.k * pacer.P)).toFixed(0)} fps at ${Math.round(level.scale * 100)}% resolution`);
   },
 });
 let pacedArea = 0;
@@ -172,6 +177,7 @@ async function init() {
 
   sky = createSky(); world.add(sky);
   stars = createStars(); world.add(stars);
+  if (meta.ground) setGroundMaps(meta, data.extras, Math.min(8, renderer.capabilities.getMaxAnisotropy()));
   world.add(createTerrain(terrain));
   const dens = lightDensity(L, meta);
   groundUniforms.uDensity.value = dens.texture;
@@ -198,13 +204,16 @@ async function init() {
   // everything that flies shares one small bank of light points
   hasReflections = !!lightMaps;
   setReflections(hasReflections);
-  if (PARAMS.aircraft || PARAMS.helicopters) {
+  if (SC.air === 'airport') {
+    // an airfield at work: aircraft landing, taxiing, parked and taking off, all of them lights
+    if (PARAMS.aircraft && data.extras.airport) { airport = createAirport(data.extras.airport, PARAMS.time ?? 0); world.add(airport.points, airport.bodies); airLights = airport.bank; }
+  } else if (PARAMS.aircraft || PARAMS.helicopters) {
     airLights = createLightBank((PARAMS.aircraft ? aircraftLightCount() : 0) + (PARAMS.helicopters ? helicopterLightCount() : 0));
     world.add(airLights.points);
     if (PARAMS.aircraft) aircraft = createAircraft(meta, terrain, airLights);
     if (PARAMS.helicopters) { helicopters = createHelicopters(terrain, airLights); world.add(helicopters.beam); }
   }
-  house = createHouse(houseCam.projectionMatrix);
+  house = SC.room === 'tower' ? createTower(houseCam.projectionMatrix) : createHouse(houseCam.projectionMatrix);
   house.position.copy(camBase);
   house.visible = PARAMS.house;
   world.add(house);
@@ -212,7 +221,7 @@ async function init() {
   U.uDip.value = Math.sqrt(2 * eyeY * U.uCurv.value);
 
   // the sprites are drawn in the overlay pass (see post.js); the glass puts itself there
-  for (const o of [stars, lights, traffic, airLights?.points, helicopters?.beam]) o?.traverse((c) => c.layers.set(OVERLAY_LAYER));
+  for (const o of [stars, lights, traffic, airLights?.points, helicopters?.beam, airport?.pools]) o?.traverse((c) => c.layers.set(OVERLAY_LAYER));
   world.add(post.backdrop);
 
   if (PARAMS.debug) setupLabels();
@@ -226,7 +235,7 @@ async function init() {
   pacer.hold(loadedAt, pacer.recall(sizeKey()) ? 12000 : 5000);
   window.__stats = { lights: L.n, halos: lights.userData.halos, cars: traffic?.count ?? 0, carPools: traffic?.pools ?? 0, paths: paths.length, buildings: buildings?.userData ?? null, relocated: relocate?.count() ?? 0,
     lightMaps: lightMaps && { ms: Math.round(lightMaps.ms), sizes: lightMaps.levels.map((l) => `${l.W}x${l.H}`) } };
-  console.info('[stahlview]', window.__stats);
+  console.info(LOG, window.__stats);
 }
 
 const camBase = new THREE.Vector3(0, 240, 0);
@@ -262,7 +271,10 @@ function frame(now) {
   controls.update(dt);
   const s = PARAMS.sway ? sway(anim, C.sway) : { x: 0, y: 0, z: 0, h: 0, p: 0 };
   const hd = (controls.heading + s.h) * D2R;
-  camera.position.set(camBase.x + s.x, camBase.y + s.y, camBase.z + s.z);
+  // (in the tower the eye walks round the cab as the view turns)
+  // …and steps up to the glass to look down)
+  const orbit = C.orbit ? C.orbit + (C.leanIn || 0) * Math.min(1, Math.max(0, (-controls.pitch - 8) / 26)) : 0, oh = controls.heading * D2R;
+  camera.position.set(camBase.x + s.x + orbit * Math.sin(oh), camBase.y + s.y, camBase.z + s.z - orbit * Math.cos(oh));
   camera.rotation.set((controls.pitch + s.p) * D2R, -hd, 0);
   camera.fov = controls.fov;
   camera.updateProjectionMatrix();
@@ -277,6 +289,7 @@ function frame(now) {
 
   stars.update(el, camera.position);
   aircraft?.update(anim);
+  airport?.update(anim, camera);
   helicopters?.update(anim, camera);
   airLights?.commit();
   house.updateEye(camera.position, camera.fov);
@@ -315,7 +328,7 @@ function autoQuality(dt, since) {
     qSlow = 0;
     quality = Math.max(0.25, quality * 0.75);
     lights.setQuality(quality);
-    console.info(`[stahlview] frame ${(avg * 1000).toFixed(1)} ms → quality ${quality.toFixed(2)}`);
+    console.info(`${LOG} frame ${(avg * 1000).toFixed(1)} ms → quality ${quality.toFixed(2)}`);
   }
 }
 
@@ -351,7 +364,7 @@ document.addEventListener('visibilitychange', () => { last = performance.now(); 
 window.__app = {
   timeline, controls, U, lightMapUniforms, renderer, world, camera,
   get quality() { return quality; }, get post() { return post; }, pacer,
-  get parts() { return { sky, stars, lights, traffic, aircraft, helicopters, airLights, buildings, house }; },
+  get parts() { return { sky, stars, lights, traffic, aircraft, helicopters, airport, airLights, buildings, house }; },
 };
 init().catch((err) => { console.error(err); ui.message('Something went wrong.'); });
 requestAnimationFrame(frame);

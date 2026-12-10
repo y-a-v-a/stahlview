@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en" data-scene="schiphol">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Schiphol Tower</title>
+<meta name="description" content="Dusk over Schiphol from its control tower: the airfield, the polder and Amsterdam, drawn from the real map in light.">
+<style>
+  :root { --ink: rgba(236, 228, 214, 0.86); --ink-dim: rgba(236, 228, 214, 0.45); }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { font-family: "Helvetica Neue", "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+  canvas { display: block; width: 100vw; height: 100vh; outline: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  body.idle, body.idle canvas { cursor: none; }
+  .ui { position: fixed; pointer-events: none; transition: opacity 2.4s ease; }
+  #title { left: 0; right: 0; top: 41%; text-align: center; opacity: 0; letter-spacing: 0.32em; }
+  #title h1 { margin: 0; font-weight: 200; font-size: clamp(18px, 2.6vw, 34px); text-transform: uppercase; }
+  #title p { margin: 1.1em 0 0; font-weight: 300; font-size: clamp(10px, 0.95vw, 13px); letter-spacing: 0.42em; color: var(--ink-dim); text-transform: uppercase; }
+  #clock { right: max(28px, 3vw); bottom: max(26px, 3.2vh); font-weight: 200; font-size: 13px; letter-spacing: 0.28em; color: var(--ink-dim); opacity: 0; font-variant-numeric: tabular-nums; }
+  #scrub { left: 12vw; right: 12vw; bottom: max(30px, 3.6vh); height: 22px; opacity: 0; transition: opacity 0.7s ease; pointer-events: auto; cursor: pointer; }
+  #scrub .rail { position: absolute; left: 0; right: 0; top: 10px; height: 1px; background: rgba(236, 228, 214, 0.18); }
+  #scrub .fill { position: absolute; left: 0; top: 10px; height: 1px; background: rgba(236, 228, 214, 0.6); width: 0; }
+  #scrub .knob { position: absolute; top: 7px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: rgba(236, 228, 214, 0.85); }
+  #loading { left: 50%; top: 50%; width: 180px; margin-left: -90px; height: 1px; background: rgba(236, 228, 214, 0.12); opacity: 1; transition: opacity 1.2s ease; }
+  #loading div { height: 1px; width: 0; background: rgba(236, 228, 214, 0.7); transition: width 0.2s linear; }
+  #msg { left: 0; right: 0; top: 46%; text-align: center; font-weight: 300; font-size: 13px; letter-spacing: 0.2em; color: var(--ink-dim); opacity: 0; }
+  #menu, #panel button { font: inherit; color: rgba(236, 228, 214, 0.66); background: none; border: 0; cursor: pointer; }
+  #menu { left: max(18px, calc(3vw - 10px)); bottom: max(15px, calc(3.2vh - 11px)); padding: 10px; font-size: 15px; line-height: 1; opacity: 0; transition: opacity 0.7s ease; pointer-events: auto; }
+  #menu:hover, body.panel #menu { color: var(--ink); }
+  #panel { left: max(28px, 3vw); bottom: calc(max(30px, 3.6vh) + 36px); padding: 12px 8px 12px 18px; background: rgba(6, 7, 10, 0.82); border: 1px solid rgba(236, 228, 214, 0.1); border-radius: 3px;
+    font-weight: 400; font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0s 0.3s; pointer-events: auto; }
+  body.panel #panel { opacity: 1; visibility: visible; transition: opacity 0.3s ease; }
+  #panel .row { display: flex; align-items: center; gap: 4px; height: 30px; white-space: nowrap; }
+  #panel .row > span { width: 6.4em; color: var(--ink-dim); }
+  #panel button { letter-spacing: inherit; text-transform: inherit; padding: 4px 6px; margin-right: 4px; border-bottom: 1px solid transparent; }
+  #panel button:hover, #panel a:hover { color: var(--ink); }
+  #panel a { color: rgba(236, 228, 214, 0.66); text-decoration: none; padding: 4px 6px; margin-right: 4px; }
+  #panel button.on { color: #f4ecdc; border-bottom-color: rgba(236, 228, 214, 0.7); }
+  #panel output { padding: 4px 6px; color: rgba(236, 228, 214, 0.66); font-variant-numeric: tabular-nums; }
+  #panel kbd { font: inherit; margin-left: auto; padding: 0 10px 0 22px; color: rgba(236, 228, 214, 0.34); }
+  #credits { inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(3, 4, 6, 0.6); opacity: 0; visibility: hidden; transition: opacity 0.4s ease, visibility 0s 0.4s; pointer-events: auto; }
+  body.credits #credits { opacity: 1; visibility: visible; transition: opacity 0.4s ease; }
+  #credits article { box-sizing: border-box; width: min(680px, calc(100vw - 40px)); max-height: calc(100vh - 40px); overflow: auto; padding: 36px 40px 30px; background: rgba(6, 7, 10, 0.9); border: 1px solid rgba(236, 228, 214, 0.1); border-radius: 3px; font-weight: 300; font-size: 16px; line-height: 1.65; letter-spacing: 0.03em; color: rgba(236, 228, 214, 0.8); }
+  #credits h2 { margin: 0 0 10px; font-weight: 200; font-size: 21px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--ink); }
+  #credits h3 { margin: 26px 0 6px; font-weight: 400; font-size: 13px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-dim); }
+  #credits p { margin: 8px 0 0; }
+  #credits .own { margin-top: 18px; color: var(--ink); }
+  #credits a { color: inherit; text-decoration: underline; text-decoration-color: rgba(236, 228, 214, 0.35); text-underline-offset: 3px; }
+  #credits a:hover { color: var(--ink); text-decoration-color: currentColor; }
+  #credits button { margin-top: 26px; padding: 4px 0; font: inherit; font-size: 13px; font-weight: 400; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(236, 228, 214, 0.66); background: none; border: 0; border-bottom: 1px solid rgba(236, 228, 214, 0.5); cursor: pointer; }
+  #credits button:hover { color: var(--ink); }
+  #credits button:focus { outline: none; }
+  #credits button:focus-visible, #credits a:focus-visible { outline: 1px solid rgba(236, 228, 214, 0.45); outline-offset: 4px; }
+  #labels { inset: 0; }
+  #labels span { position: absolute; font-size: 10px; letter-spacing: 0.08em; color: rgba(120, 255, 200, 0.85); transform: translate(-50%, -140%); white-space: nowrap; }
+  body.noui .ui:not(#labels) { display: none; }
+</style>
+<script type="importmap">
+  { "imports": { "three": "./vendor/three/three.module.js" } }
+</script>
+</head>
+<body>
+  <div id="loading" class="ui"><div></div></div>
+  <div id="title" class="ui"><h1>Schiphol Tower</h1><p>Toren-Centrum, 52°18′N 4°46′E</p></div>
+  <div id="clock" class="ui">16:31</div>
+  <div id="scrub" class="ui"><div class="rail"></div><div class="fill"></div><div class="knob"></div></div>
+  <button id="menu" class="ui" aria-label="Controls (C)" title="Controls (C)">≡</button>
+  <div id="panel" class="ui">
+    <div class="row"><span>Drift</span><button data-act="drift">off</button><kbd>D</kbd></div>
+    <div class="row"><span>Sunset</span><button data-act="play">pause</button><button data-act="replay">replay</button><kbd>space · R</kbd></div>
+    <div class="row"><span>Speed</span><button data-act="speed" data-val="0">real</button><button data-act="speed" data-val="1">¼</button><button data-act="speed" data-val="2">½</button><button data-act="speed" data-val="3">1×</button><button data-act="speed" data-val="4">2×</button><button data-act="speed" data-val="5">4×</button><kbd>− · +</kbd></div>
+    <div class="row"><span>Show</span><button data-act="house">tower</button><button data-act="buildings">buildings</button><button data-act="reflections" title="The street lamps' light on the pavement and the walls">reflections</button><kbd>H · B · L</kbd></div>
+    <div class="row"><span>Frames</span><button data-act="steady" title="Draw at an even rate the renderer can hold, instead of on every display refresh">steady</button><output id="fps">–</output></div>
+    <div class="row"><span>Screen</span><button data-act="fullscreen">fullscreen</button><button data-act="close">close</button><kbd>F · C</kbd></div>
+    <div class="row"><span>Elsewhere</span><a href="./" title="Dusk over Los Angeles from the Stahl House">Case Study House Nº 22</a></div>
+    <div class="row"><span>About</span><button data-act="credits">credits</button><kbd>I</kbd></div>
+  </div>
+  <div id="credits" class="ui" role="dialog" aria-modal="true" aria-labelledby="credits-title">
+    <article>
+      <h2 id="credits-title">Schiphol Tower</h2>
+      <p>Dusk over Amsterdam Airport Schiphol from the cab of its control tower, drawn from the real map in light. A companion to <a href="./">Case Study House Nº 22</a>.</p>
+      <p class="own">&copy; 2026 Vincent Bruijn</p>
+      <p>The code is released under the <a href="./LICENSE" target="_blank" rel="noopener">MIT License</a>.</p>
+      <h3>Map data</h3>
+      <p>Streets, buildings, land use and places: &copy; <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> and &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, under the Open Database License (ODbL) and CDLA Permissive 2.0. The data served with this page is derived from them and stays under those licenses.</p>
+      <p>The airfield &mdash; runways, taxiways, stands, and some ten thousand of its lights, each where it stands &mdash; &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, ODbL. Lights that are not mapped are placed as the ICAO standards prescribe.</p>
+      <p>Building heights around the airport: <a href="https://3dbag.nl" target="_blank" rel="noopener">3DBAG</a> by the 3D geoinformation research group of TU Delft and 3DGI, CC BY 4.0, from the BAG and AHN of the Dutch Kadaster.</p>
+      <h3>Software</h3>
+      <p><a href="https://threejs.org" target="_blank" rel="noopener">three.js</a>, &copy; three.js authors, MIT License.</p>
+      <h3>The tower</h3>
+      <p>Toren-Centrum, the 101 m control tower of Schiphol, has stood between the piers since 1991. The cab here is a simplified, approximate one; the traffic is invented, though it follows the real taxiways and a real south-westerly runway configuration. This is an independent work, not affiliated with or endorsed by Royal Schiphol Group or Air Traffic Control the Netherlands, and not to be used for navigation.</p>
+      <button data-act="credits-close">close</button>
+    </article>
+  </div>
+  <div id="msg" class="ui"></div>
+  <div id="labels" class="ui"></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

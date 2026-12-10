@@ -1,7 +1,19 @@
 // Art direction lives here. Everything is in scene-linear units unless noted;
 // colors are sRGB hex strings and get linearized at load.
+//
+// This is Los Angeles from the Stahl House. The other piece, Schiphol from its control
+// tower, is this configuration with the differences of config.schiphol.js laid over it.
+import { SCENE } from './scene.js';
+import { SCHIPHOL } from './config.schiphol.js';
 
-export const CONFIG = {
+const LA = {
+  // what the page is called, where its data lives, and which modules it is made of
+  scene: {
+    id: 'la', log: 'stahlview', data: 'data',
+    room: 'house',       // house.js: the living room | tower.js: the cab of the control tower
+    air: 'approach',     // aircraft.js + helicopters.js | 'airport': airport.js, an airfield at work
+  },
+
   timeline: {
     sunStart: 1.0,       // deg, last gold on the horizon
     sunEnd: -18.0,       // deg, astronomical night
@@ -13,6 +25,8 @@ export const CONFIG = {
     longitude: -118.3702,
     declination: -21.8,  // sun declination on Dec 1
     solarNoonMinutes: 11 * 60 + 42.5, // local standard time of solar noon (equation of time + longitude)
+    utcOffset: -8,       // h: Pacific Standard Time
+    clock24: false,      // 4:44 PM
     moon: { lag: 22, declination: -28.5 },  // a young waxing crescent low in the WSW (near the major lunar standstill)
     venus: { lag: 31, declination: -24.5 },
   },
@@ -22,6 +36,7 @@ export const CONFIG = {
     position: [4.2, -11.5], // e, n (m): inside the living room, ~3 m back from the south glass, mid-width
     fov: 38, heading: 168, pitch: -4.5,
     headingMin: 95, headingMax: 290, pitchMin: -25, pitchMax: 12,
+    headingWrap: false,  // true: the view turns all the way round (no heading limits)
     fovMin: 9, fovMax: 55,
     near: 2, far: 260000,
     sway: 0.035,         // m of idle positional sway
@@ -119,6 +134,7 @@ export const CONFIG = {
     liftPerKm: 0.25,
     irregularity: 0.35,  // ± size jitter
     cullRadius: 30,      // m: nothing is drawn inside the house
+    noHalo: [7, 8, 9],   // kinds that stay small and sharp however close: windows, beacons, signals
   },
 
   atmosphere: {
@@ -281,3 +297,13 @@ export const CONFIG = {
     streak: 0.0,         // anamorphic streak on the brightest sources (0 = off)
   },
 };
+
+// b laid over a: objects merge key by key, everything else (arrays too) is replaced
+function overlay(a, b) {
+  if (!b || typeof b !== 'object' || Array.isArray(b) || !a || typeof a !== 'object' || Array.isArray(a)) return b;
+  const out = { ...a };
+  for (const k of Object.keys(b)) out[k] = k in a ? overlay(a[k], b[k]) : b[k];
+  return out;
+}
+
+export const CONFIG = SCENE === 'schiphol' ? overlay(LA, SCHIPHOL) : LA;

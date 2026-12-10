@@ -59,7 +59,16 @@ export async function loadData(dir, onProgress, withBuildings = true) {
       console.warn('[stahlview] buildings unavailable:', err.message); // feature simply off
     }
   }));
-  return { meta, bufs };
+  // what only some data sets have: the ground maps (what the ground is made of) and the airfield
+  const extras = {};
+  if (meta.ground) {
+    for (const k of ['near', 'far']) {
+      const blob = await (await fetch(`${dir}/${meta.ground[k].file}`)).blob();
+      extras[`ground_${k}`] = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    }
+  }
+  if (meta.airport?.file) extras.airport = await (await fetch(`${dir}/${meta.airport.file}`)).json();
+  return { meta, bufs, extras };
 }
 
 // A heightmap level, optionally decimated by `step` (the mesh uses the same grid).
@@ -115,6 +124,9 @@ export function decodeLights(meta, buf) {
   const n = Math.min(count, Math.floor(buf.byteLength / stride));
   const e = new Float32Array(n), no = new Float32Array(n), h = new Float32Array(n);
   const kind = new Uint8Array(n), weight = new Uint8Array(n);
+  // 10-byte records carry two more bytes for airfield lights (0, 0 = none): the light's place
+  // in the order the field is switched on, and its phase (see tools/DATA_FORMAT.md)
+  const aux = stride >= 10 ? new Uint8Array(n * 2) : null;
   const se = (b.eMax - b.eMin) / 65535, sn = (b.nMax - b.nMin) / 65535;
   for (let i = 0, o = 0; i < n; i++, o += stride) {
     e[i] = b.eMin + dv.getUint16(o, true) * se;
@@ -122,8 +134,9 @@ export function decodeLights(meta, buf) {
     h[i] = dv.getUint16(o + 4, true) * 0.1;
     kind[i] = dv.getUint8(o + 6);
     weight[i] = dv.getUint8(o + 7);
+    if (aux) { aux[i * 2] = dv.getUint8(o + 8); aux[i * 2 + 1] = dv.getUint8(o + 9); }
   }
-  return { n, e, no, h, kind, weight };
+  return { n, e, no, h, kind, weight, aux };
 }
 
 export function decodePaths(meta, buf) {

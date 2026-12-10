@@ -28,7 +28,9 @@ function buildPalette() {
   table[14] = [[L(P.apron), 1]];
   table[15] = [...list([P.port], 0.85), ...list(P.ledCool, 0.15)];
   table[16] = [[L(P.sports), 1]];
-  return table.map((entries) => {
+  // a scene's own kinds, and its own mix for the shared ones (config.schiphol.js)
+  for (const [k, entries] of Object.entries(P.kinds || {})) table[+k] = entries.map(([hex, w]) => [L(hex), w]);
+  return Array.from(table, (entries) => entries || table[0]).map((entries) => {
     let acc = 0; const tot = entries.reduce((s, e) => s + e[1], 0);
     return entries.map(([c, w]) => [c, (acc += w / tot)]);
   });
@@ -39,6 +41,9 @@ function hashU32(i) {
   h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
   return h >>> 0;
 }
+
+const NK = CONFIG.kinds.length; // light kinds of this scene
+const AF = CONFIG.airfield;      // a scene with an airfield: its lights are switched from the tower
 
 // The sodium "amber-ness" of a color decides whether it gets the HPS warm-up.
 const isSodium = (c) => c[0] > 0.6 && c[2] < c[0] * 0.25;
@@ -55,7 +60,7 @@ export function makeLamps(L) {
   };
   // (weight × the skewed lamp-to-lamp spread the shader applies)
   const lamp = (i, kind, out) => {
-    const c = colorOf(i, Math.min(kind, 16));
+    const c = colorOf(i, Math.min(kind, NK - 1));
     out[0] = c[0]; out[1] = c[1]; out[2] = c[2];
     const r3 = (hashU32(i + 7919) & 127) / 127;
     return (L.weight[i] / 16) * (0.3 + 1.6 * r3 * r3);
@@ -82,15 +87,17 @@ export function createLights(L, terrain, relocate = null) {
     const lift = L.kind[i] === 7 || L.kind[i] === 8 ? 0.3 : lift0 + liftK * d;
     const y = terrain.height(e, no) + lh + lift;
     pos[i * 3] = e; pos[i * 3 + 1] = y; pos[i * 3 + 2] = -no;
-    const k = Math.min(L.kind[i], 16);
+    const k = Math.min(L.kind[i], NK - 1);
     meta[i * 4] = k; meta[i * 4 + 1] = L.weight[i];
     meta[i * 4 + 2] = h & 255; meta[i * 4 + 3] = (h >>> 8) & 255;
+    // an airfield light brings its own two bytes: its phase and its place in the switching order
+    if (L.aux && L.aux[i * 2]) { meta[i * 4 + 2] = L.aux[i * 2 + 1]; meta[i * 4 + 3] = L.aux[i * 2]; }
     const c = colorOf(i, k);
     // store sqrt-encoded so dim channels keep precision
     color[i * 4] = Math.round(Math.sqrt(c[0]) * 255);
     color[i * 4 + 1] = Math.round(Math.sqrt(c[1]) * 255);
     color[i * 4 + 2] = Math.round(Math.sqrt(c[2]) * 255);
-    color[i * 4 + 3] = (isSodium(c) ? 128 : 0) | (hashU32(i + 7919) & 127);
+    color[i * 4 + 3] = (isSodium(c) && !(AF && k >= 12 && k !== 15) ? 128 : 0) | (hashU32(i + 7919) & 127);
   }
   const kinds = CONFIG.kinds;
   const P = CONFIG.palette;
@@ -109,17 +116,22 @@ export function createLights(L, terrain, relocate = null) {
     uSigA: { value: new THREE.Vector3(...srgbHexToLinear(P.signal.amber)) },
     uSigR: { value: new THREE.Vector3(...srgbHexToLinear(P.signal.red)) },
   };
+  if (AF) uniforms.uFieldOn = { value: new THREE.Vector3(AF.on[0], AF.on[1], AF.floodWarmup) };
   // Two variants of one shader: the city (every light, a small dab) and, for the lamps
   // close under the house only, their halo (see haloSigma in glsl.js).
   const material = (halo) => new THREE.ShaderMaterial({
     uniforms,
     vertexShader: /* glsl */ `
       ${halo ? '#define HALO' : ''}
+      ${AF ? '#define AIRFIELD' : ''}
       ${CURVE}
       ${NOISE}
       ${LIGHT_COMMON}
       uniform float uSunEl;
-      uniform float uKindGain[17], uKindSize[17];
+      uniform float uKindGain[${NK}], uKindSize[${NK}];
+#ifdef AIRFIELD
+      uniform vec3 uFieldOn; // sun elevation at which the first and the last system come on; warm-up of the floodlights (deg)
+#endif
       uniform float uQualityGain, uCull, uIrreg, uPairs, uDabAspect, uFacadeClear;
       uniform vec3 uWarmup, uSigG, uSigA, uSigR;
       attribute vec4 aMeta;   // kind, weight, rand, rand (0..255)
@@ -165,10 +177,24 @@ export function createLights(L, terrain, relocate = null) {
           on = rampDown(mix(-1.5, -3.5, field), 0.2) * smoothstep(mix(-11.0, -17.5, fract(field * 7.7)) - 0.3, mix(-11.0, -17.5, fract(field * 7.7)), uSunEl);
           if (field < 0.3) on = 0.0;             // not every field is in use tonight
         }
+#ifdef AIRFIELD
+        // The airfield is switched on from the tower as the light goes, system by system:
+        // r2 is a light's place in that order (the data says which runway it belongs to).
+        // The floodlights of the aprons take their time to come up.
+        if (kind == 26) {
+          on = rampDown(mix(1.5, -2.0, r2), 0.4);   // the greenhouses have been lit since the afternoon
+        } else if (kind >= 12 && kind != 15 && kind != 16) {
+          on = rampDown(mix(uFieldOn.x, uFieldOn.y, r2), kind == 14 ? uFieldOn.z : 0.04);
+        }
+#endif
         // A just-struck HPS lamp glows dim and pinkish before reaching full amber.
         if (sodium > 0.5) col = mix(uWarmup * 0.25, col, smoothstep(0.0, 1.0, on));
         // lamps differ: wattage, age, dirt, shielding — a skewed spread of brightness
-        float I = uKindGain[kind] * on * on * (0.3 + 1.6 * r3 * r3);
+        float spread = 0.3 + 1.6 * r3 * r3;
+#ifdef AIRFIELD
+        if (kind == 12 || kind == 13 || kind >= 17) spread = 0.88 + 0.24 * r3;   // airfield lights are kept alike
+#endif
+        float I = uKindGain[kind] * on * on * spread;
 
         // ---- animated kinds ----
         float t = uTime;
@@ -182,6 +208,14 @@ export function createLights(L, terrain, relocate = null) {
           col = ph < 0.44 ? uSigG : (ph < 0.5 ? uSigA : uSigR);
         }
 
+#ifdef AIRFIELD
+        if (kind == 23) {                        // runway guard lights: a pair flashing in turn
+          float x = fract(t * 0.72 + r1);
+          I *= smoothstep(0.0, 0.07, x) * (1.0 - smoothstep(0.4, 0.5, x));
+        } else if (kind == 27) {                 // sequenced flashers: the flash runs in to the threshold twice a second
+          I *= step(fract(t * 2.0 - r1 * 0.92), 0.055);
+        }
+#endif
         // ---- size, energy, atmosphere ----
         float sizeJit = 1.0 + uIrreg * (2.0 * r1 - 1.0);
         float energy;
@@ -277,7 +311,7 @@ export function createLights(L, terrain, relocate = null) {
     const ids = [];
     for (let i = 0; i < n; i++) {
       const k = meta[i * 4];
-      if (k === 7 || k === 8 || k === 9) continue;
+      if (CONFIG.lights.noHalo.includes(k)) continue;
       if (Math.hypot(pos[i * 3] - eyeE, -pos[i * 3 + 2] - eyeN) < reach) ids.push(i);
     }
     const m = ids.length;

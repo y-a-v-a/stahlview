@@ -1,10 +1,11 @@
 // URL parameters → a frozen settings object. All optional.
+import { CONFIG } from './config.js';
 const q = new URLSearchParams(location.search);
 const num = (k, d) => (q.has(k) && q.get(k) !== '' && Number.isFinite(+q.get(k)) ? +q.get(k) : d);
 const bool = (k, d) => (q.has(k) ? !['0', 'false', 'no', 'off'].includes(q.get(k)) : d);
 
 export const PARAMS = Object.freeze({
-  data: (q.get('data') || 'data').replace(/\/+$/, ''),
+  data: (q.get('data') || CONFIG.scene.data).replace(/\/+$/, ''),
   t: q.has('t') ? Math.min(1, Math.max(0, num('t', 0))) : null,
   paused: bool('paused', false),
   speed: num('speed', null),       // sunset speed, 1 = the 90 s default; "real" = the true pace

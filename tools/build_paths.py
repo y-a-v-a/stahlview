@@ -76,9 +76,16 @@ def main():
     fr = Frame(lat0, lon0)
     eMin, n0 = fr.en(LON_MIN, LAT_MIN)
     eMax, n1 = fr.en(LON_MAX, LAT_MAX)
-    eMin, eMax, nMin, nMax = float(eMin), float(eMax), float(n0), float(min(n1, NORTH_CUTOFF_M))
+    build(fr, (float(eMin), float(eMax), float(n0), float(min(n1, NORTH_CUTOFF_M))), OV, DATA,
+          os.path.join(CACHE, "paths_meta.json"))
 
-    t = pq.read_table(os.path.join(OV, "segment.parquet"),
+
+def build(fr, box, ov, data, meta_path):
+    """Stitch the paths of a region (box: eMin, eMax, nMin, nMax in the frame fr). Also used by
+    tools/schiphol/build_paths.py."""
+    eMin, eMax, nMin, nMax = box
+
+    t = pq.read_table(os.path.join(ov, "segment.parquet"),
                       columns=["id", "names", "class", "subclass", "road_flags", "access_restrictions",
                                "routes", "connectors", "geometry"])
     m = pc.and_(pc.is_in(t["class"], value_set=__import__("pyarrow").array(list(CLASSES))),
@@ -231,7 +238,7 @@ def main():
         buf += struct.pack("<BBH", c, fl, len(pe))
         buf += np.c_[xq, zq].astype("<u2").tobytes()
         npts += len(pe)
-    with open(os.path.join(DATA, "paths.bin"), "wb") as f:
+    with open(os.path.join(data, "paths.bin"), "wb") as f:
         f.write(buf)
     stats = {}
     for c, fl, pe, pn in out:
@@ -247,7 +254,7 @@ def main():
             "spacing": SPACING,
             "statsByClass": {f"{c}/{fl}": {"paths": v[0], "points": v[1], "km": round(v[2])}
                              for (c, fl), v in sorted(stats.items())}}
-    with open(os.path.join(CACHE, "paths_meta.json"), "w") as f:
+    with open(meta_path, "w") as f:
         json.dump(meta, f, indent=1)
 
 
