@@ -33,7 +33,7 @@ The display is kept awake while the app runs; the interface and the cursor disap
 you sit still. Drift, speed, the toggles and full screen are remembered.
 
 Command line flags mirror the web version's URL parameters (`--t 0.6 --paused --heading 200
---fov 24 --drift --no-house --no-reflections --no-helicopters --fullscreen` …; see `Sources/StahlView/Arguments.swift`), plus:
+--fov 24 --drift --no-house --no-reflections --no-helicopters --no-police --fullscreen` …; see `Sources/StahlView/Arguments.swift`), plus:
 
     StahlView --snapshot out.png --size 3840x2160 --t 0.7     # a still, no window
     StahlView --benchmark 300 --size 2560x1440 --t 1          # GPU time per frame
@@ -58,8 +58,9 @@ what Metal is for.
   nested maps of the light they throw on the ground (about a second, on all cores), which
   the terrain and the buildings read, so streets and facades glow faintly under them; lamps
   and cars close under the house get a soft halo, cars a pool of light on the road; two
-  streams of arrivals descend side by side into LAX; and two helicopters are out, one
-  circling with a searchlight, one flying its circuit over the basin.
+  streams of arrivals descend side by side into LAX; two helicopters are out, one
+  circling with a searchlight, one flying its circuit over the basin; and now and then a
+  police car runs a boulevard, red and blue, the street flashing with it.
 - `StahlView` — the app: an AppKit window, a display link, input, the interface in SwiftUI.
 
 Frames are timed by when they reach the glass. If the display's refresh cannot be held, a

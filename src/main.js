@@ -13,6 +13,7 @@ import { bakeLightMaps, lightMapUniforms } from './lightmap.js';
 import { createTraffic } from './traffic.js';
 import { createAircraft, createLightBank, aircraftLightCount } from './aircraft.js';
 import { createHelicopters, helicopterLightCount } from './helicopters.js';
+import { createPolice, policeLightCount } from './police.js';
 import { createHouse } from './house.js';
 import { createTower } from './tower.js';
 import { createAirport } from './airport.js';
@@ -102,7 +103,7 @@ const controls = new LookControls(canvas, { heading: PARAMS.heading ?? C.heading
 controls.onActivity = () => ui.activity();
 controls.drift = PARAMS.drift;
 
-let post, house, buildings, lights, traffic, aircraft, helicopters, airport, airLights, stars, sky, meta, quality = 1;
+let post, house, buildings, lights, traffic, aircraft, helicopters, police, airport, airLights, stars, sky, meta, quality = 1;
 let dpr = 1;
 let bufW = 1, bufH = 1;
 let renderScale = 1; // internal resolution relative to the display's, lowered by the pacer when it must
@@ -201,17 +202,18 @@ async function init() {
   lights = createLights(L, terrain, relocate); lights.visible = PARAMS.lights; world.add(lights);
   lights.setQuality(quality);
   if (PARAMS.traffic) { traffic = createTraffic(paths, terrain, quality < 1 ? 0.6 : 1, PARAMS.reflections); world.add(traffic); }
-  // everything that flies shares one small bank of light points
+  // everything that flies (and the police car's light bar) shares one small bank of light points
   hasReflections = !!lightMaps;
   setReflections(hasReflections);
   if (SC.air === 'airport') {
     // an airfield at work: aircraft landing, taxiing, parked and taking off, all of them lights
     if (PARAMS.aircraft && data.extras.airport) { airport = createAirport(data.extras.airport, PARAMS.time ?? 0); world.add(airport.points, airport.bodies); airLights = airport.bank; }
-  } else if (PARAMS.aircraft || PARAMS.helicopters) {
-    airLights = createLightBank((PARAMS.aircraft ? aircraftLightCount() : 0) + (PARAMS.helicopters ? helicopterLightCount() : 0));
+  } else if (PARAMS.aircraft || PARAMS.helicopters || PARAMS.police) {
+    airLights = createLightBank((PARAMS.aircraft ? aircraftLightCount() : 0) + (PARAMS.helicopters ? helicopterLightCount() : 0) + (PARAMS.police ? policeLightCount() : 0));
     world.add(airLights.points);
     if (PARAMS.aircraft) aircraft = createAircraft(meta, terrain, airLights);
     if (PARAMS.helicopters) { helicopters = createHelicopters(terrain, airLights); world.add(helicopters.beam); }
+    if (PARAMS.police) police = createPolice(paths, terrain, airLights);
   }
   house = SC.room === 'tower' ? createTower(houseCam.projectionMatrix) : createHouse(houseCam.projectionMatrix);
   house.position.copy(camBase);
@@ -291,6 +293,7 @@ function frame(now) {
   aircraft?.update(anim);
   airport?.update(anim, camera);
   helicopters?.update(anim, camera);
+  police?.update(anim, camera);
   airLights?.commit();
   house.updateEye(camera.position, camera.fov);
 
@@ -364,7 +367,7 @@ document.addEventListener('visibilitychange', () => { last = performance.now(); 
 window.__app = {
   timeline, controls, U, lightMapUniforms, renderer, world, camera,
   get quality() { return quality; }, get post() { return post; }, pacer,
-  get parts() { return { sky, stars, lights, traffic, aircraft, helicopters, airport, airLights, buildings, house }; },
+  get parts() { return { sky, stars, lights, traffic, aircraft, helicopters, police, airport, airLights, buildings, house }; },
 };
 init().catch((err) => { console.error(err); ui.message('Something went wrong.'); });
 requestAnimationFrame(frame);

@@ -154,7 +154,7 @@ fragment float4 terrain_frag(TerrainOut in [[stage_in]], constant Globals& g [[b
     }
     // the pools of the street lamps on the pavement
     float3 lamps = lampLight(g, lm, in.world.xz) * lightsVis;
-    float3 col = ground + lamps * g.lmGain.x + searchLight(g, in.world.xz) * (0.6 + 0.8 * vnoise2(in.world.xz / 9.0));
+    float3 col = ground + lamps * g.lmGain.x + (searchLight(g, in.world.xz) + policeLight(g, in.world.xz)) * (0.6 + 0.8 * vnoise2(in.world.xz / 9.0));
     if (in.elev <= 0.3) {
         // on water the same light lies as a broken, slowly moving sheen
         float time = g.clock.x;
@@ -230,6 +230,8 @@ fragment float4 building_frag(BuildingOut in [[stage_in]], constant Globals& g [
          * lightsVis * (1.0 + 2.0 * g.bld0.y * (in.tone * 2.0 - 1.0));
     // the helicopter's searchlight crosses roofs and walls as it crosses the street
     col += searchLight(g, in.world.xz) * (up + 0.45 * side) * (1.0 + 3.0 * g.bld0.y * (in.tone * 2.0 - 1.0));
+    // the police car's light bar flashes on the walls it passes
+    col += policeWall(g, in.world.xz, n.xz, h) * (1.0 + 3.0 * g.bld0.y * (in.tone * 2.0 - 1.0));
     col = aerial(g, col, dir, d, in.world.y, dens);
     return float4(col, 1.0);
 }

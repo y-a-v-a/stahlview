@@ -127,6 +127,30 @@ final class RendererTests: XCTestCase {
         r.options = RenderOptions()
     }
 
+    /// The police car: its lamp and the street around it, there only when the police are shown.
+    func testPoliceCar() throws {
+        let r = try renderer()
+        r.options = RenderOptions(); r.options.grain = false; r.options.bloom = false
+        r.options.showLights = false; r.options.showTraffic = false; r.options.showAircraft = false; r.options.showHelicopters = false
+        let w = 1280, h = 720
+        // t = 701.14 s: on a call 4.2 km out, the blue lamp on, in the open as seen from the house
+        let f = frame(r, t: 1, heading: 146.49, pitch: -2.4, fov: 8, time: 701.14)
+        let with = try r.renderPixels(f, width: w, height: h)
+        r.options.showPolice = false
+        let without = try r.renderPixels(f, width: w, height: h)
+        var changed = 0, bluer = 0
+        for i in stride(from: 0, to: with.count, by: 4) where with[i] != without[i] || with[i + 1] != without[i + 1] || with[i + 2] != without[i + 2] {
+            changed += 1
+            // (renderPixels is BGRA or RGBA: blue is the channel that gains most either way round)
+            let d0 = Int(with[i]) - Int(without[i]), d2 = Int(with[i + 2]) - Int(without[i + 2])
+            if max(d0, d2) > 0 && max(d0, d2) >= abs(min(d0, d2)) { bluer += 1 }
+        }
+        XCTAssertGreaterThan(changed, 60)                        // the lamp and the street
+        XCTAssertLessThan(changed, w * h / 100)                  // and nothing else
+        XCTAssertGreaterThan(Double(bluer) / Double(changed), 0.9)
+        r.options = RenderOptions()
+    }
+
     func testNightFrame() throws {
         let r = try renderer()
         r.options = RenderOptions(); r.options.grain = false

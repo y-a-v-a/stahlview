@@ -101,7 +101,7 @@ const FRAG = /* glsl */ `
     }
     // the pools of the street lamps on the pavement (lightmap.js)
     vec3 lamps = lampLight(vWorld.xz) * uLightsVis;
-    vec3 col = ground + lamps * uLMGround + searchLight(vWorld.xz) * (0.6 + 0.8 * vnoise2(vWorld.xz / 9.0));
+    vec3 col = ground + lamps * uLMGround + (searchLight(vWorld.xz) + policeLight(vWorld.xz)) * (0.6 + 0.8 * vnoise2(vWorld.xz / 9.0));
     if (vElev <= 0.3) {
       // on water the same light lies as a broken, slowly moving sheen
       float ripple = 0.55 + 0.9 * vnoise2(vWorld.xz / 14.0 + vec2(uTime * 0.11, -uTime * 0.07)) * vnoise2(vWorld.xz / 47.0 - uTime * 0.03);

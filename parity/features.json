@@ -215,6 +215,24 @@
       }
     },
     {
+      "id": "police",
+      "what": "A police car on a call: its light bar, and the street flashing with it",
+      "web": [
+        "src/police.js"
+      ],
+      "native": [
+        "native/Sources/StahlCore/Police.swift"
+      ],
+      "tests": [
+        "native/Tests/StahlCoreTests/PoliceTests.swift"
+      ],
+      "note": "Reference numbers: parity/reference/police.mjs. Its light on the street is policeLight / policeWall in src/lightmap.js and ShaderSourceCommon.swift (features lightmap and render), used by the terrain and building shaders; its numbers are CONFIG.police; its switch is police=0 / --no-police.",
+      "synced": {
+        "src/police.js": "651e17c43f3f49b84eee49a7153969553c55689a",
+        "native/Sources/StahlCore/Police.swift": "104c2bfc85810e36e048ef5f8c6782fa14e850ca"
+      }
+    },
+    {
       "id": "house",
       "what": "The Stahl House: slab, roof, glass, pool",
       "web": [
@@ -349,7 +367,7 @@
       ],
       "only": "the browser has its own screenshot, timing and math; nothing to port",
       "synced": {
-        "native/Sources/StahlView/Headless.swift": "c97e804c9f19e986d47e82a19dd373e4b43c5ccd",
+        "native/Sources/StahlView/Headless.swift": "0b1fee4269c2822d8de00c7e20f1df4902d5ba36",
         "native/Sources/StahlView/DevTools.swift": "f7ef3498b4fc9f4ffcb43d805d0a995986ffbed9",
         "native/Sources/StahlView/main.swift": "78b8b71efe5a1e6cbd979382f2ca8e5e01f92c84",
         "native/Sources/StahlRender/Snapshot.swift": "7320c2de4285ab5ea5cd773c4456cf6267c6a330",

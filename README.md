@@ -120,7 +120,7 @@ The two versions are kept in step by a map of which files are the same feature:
 | `time=s` | freeze the animation clock (twinkle, traffic, aircraft) — for reproducible screenshots |
 | `msaa=0/4/8`, `dpr=1..2`, `bloom=0`, `grain=0`, `sway=0` | rendering knobs |
 | `split=0/1` | draw the light sprites in a second, un-multisampled pass (default: on when the device pixel ratio is ≥ 2; see Performance) |
-| `lights=0`, `traffic=0`, `aircraft=0`, `helicopters=0`, `buildings=0` | hide layers |
+| `lights=0`, `traffic=0`, `aircraft=0`, `helicopters=0`, `police=0`, `buildings=0` | hide layers |
 | `reflections=0` | no lamp light on the pavement and the walls, no road in the headlights (and no light maps baked at load) |
 | `debug=1` | landmark labels (from `meta.landmarks`) for composing views |
 
@@ -162,6 +162,7 @@ src/traffic.js      cars moving along paths.bin, positioned in the vertex shader
 src/aircraft.js     LAX arrivals on the 3° glideslope, one stream to each runway complex,
                     and departures; the light bank everything that flies is drawn from
 src/helicopters.js  a police helicopter with its searchlight, and one on a long circuit
+src/police.js       a police car on a call: its light bar, and the street flashing with it
 src/house.js        the living-room corner: steel, glass sheen, polished floor, pool
 src/tower.js        Schiphol: the cab of the control tower — leaning glass, the desk and its screens
 src/airport.js      Schiphol: the airfield at work — a seeded simulation of arrivals, taxiing
@@ -245,6 +246,13 @@ tools-mock/         `npm run mock` writes plausible fake data to data-mock/;
   street. The second helicopter flies a long loop along the hills, out to downtown and
   back, and passes the house at 1.3 km once a lap. Red shows on the left, green on the
   right and white astern, by where the house is as seen from the cockpit.
+- **Police** (`CONFIG.police`): now and then a police car runs a boulevard on the flats
+  with its lights on. There is no car: two lamps, red and blue, each a quick double flash
+  in turn, and what they do to the street — the pavement and the walls that face the car
+  flash with them (roofs do not: the lamp is below them). One call per period, on a road,
+  in a direction and at a moment that are a hash of the period's number, so `time=`
+  freezes it like everything else. Seen from the house it is often behind a block and
+  shows only between buildings, as the cars do.
 - **Traffic**: path points live in a float texture; each car does a binary search on
   cumulative length in the vertex shader. A traffic-wave warp makes cars bunch into
   slowly back-propagating jams. Headlights toward you (forward lobe), taillights away.

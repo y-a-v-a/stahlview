@@ -258,6 +258,20 @@ public enum CONFIG {
         }
     }
 
+    /// A police car on a call (Police.swift): only its light bar, and the street flashing with it.
+    public enum police {
+        public static let classes = [2, 3]             // the road classes it takes: the boulevards
+        public static let beat: (e: Double, n: Double, radius: Double) = (500, -3400, 3200) // m: the part of the flats it works
+        public static let minLength: Double = 1200     // m of a road inside the beat for it to be worth a run
+        public static let period: Double = 130, offset: Double = 40   // s: one call per period, at some moment within it
+        public static let speed: Double = 27, duration: Double = 48   // m/s; s with the lights on (less on a short road)
+        public static let fade: Double = 1.5           // s: the lights coming on and going off
+        public static let rate: Double = 1.35          // red-blue cycles per second
+        public static let red = "#ff1808", blue = "#1838ff"
+        public static let gain: Double = 10, sigma: Double = 1.4, height: Double = 1.7 // the lamps: peak, glow size (m), m above the road
+        public static let washRadius: Double = 24, washGain: Double = 0.16            // the street around it: m, scene-linear peak
+    }
+
     /// What the lamps do to the ground and the walls (LightMap.swift). Deliberately faint: the
     /// city stays a field of lights on black, the streets under them are only just there.
     public enum reflections {

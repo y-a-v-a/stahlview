@@ -19,6 +19,7 @@ public struct RenderOptions: Equatable {
     public var showTraffic = true
     public var showAircraft = true
     public var showHelicopters = true
+    public var showPolice = true
     /// The lamps' light on the pavement, the water and the walls, and the road in the headlights.
     public var reflections = true
     /// Fraction of the city's lights drawn (any prefix of lights.bin is a uniform subsample; brightness is compensated).
@@ -59,7 +60,7 @@ public final class Renderer {
     private let dsSolid, dsRead, dsNone: MTLDepthStencilState
     private let linearClamp: MTLSamplerState, lightMapSampler: MTLSamplerState
     private var beamBuffers: [MTLBuffer] = []
-    static let airLightCount = AircraftSystem.lightCount + HelicopterSystem.lightCount
+    static let airLightCount = AircraftSystem.lightCount + HelicopterSystem.lightCount + PoliceSystem.lightCount
 
     // per-frame dynamic data, three deep so a frame in flight is never overwritten
     private static let ring = 3
@@ -233,20 +234,27 @@ public final class Renderer {
         // ---- per-frame data ----
         ringIndex = (ringIndex + 1) % Renderer.ring
         let lightDraw = scene.cityLights.drawCounts(quality: min(1, max(0.01, options.quality)))
-        // what flies: aircraft and helicopters share one small bank of light points
+        // what flies (and the police car's light bar): one small bank of light points
         var airLights = options.showAircraft ? scene.aircraft.lights(at: input.time) : [AircraftVertex](repeating: .off, count: AircraftSystem.lightCount)
         var air = AirGlobals()
         var beam: [BeamVertex]?
+        let (focal, dpr) = GlobalsBlock.optics(input: input, sceneHeight: size.h, renderScale: effectiveScale)
+        let eye = SIMD3(Double(input.camera.position.x), Double(input.camera.position.y), Double(input.camera.position.z))
         if options.showHelicopters {
-            let (focal, dpr) = GlobalsBlock.optics(input: input, sceneHeight: size.h, renderScale: effectiveScale)
-            let p = input.camera.position
-            let h = scene.helicopters.frame(at: input.time, eye: SIMD3(Double(p.x), Double(p.y), Double(p.z)), focal: Double(focal), pixelRatio: Double(dpr),
+            let h = scene.helicopters.frame(at: input.time, eye: eye, focal: Double(focal), pixelRatio: Double(dpr),
                                             lightsVisibility: Double(SkyState(sunElevation: input.sunElevation).lightsVisibility))
             airLights += h.lights
             air = AirGlobals(search: h.search, searchColor: h.searchColor, beamColor: h.beamColor, beamTaper: h.beamTaper)
             if h.beamVisible { beam = h.beam }
         } else {
             airLights += [AircraftVertex](repeating: .off, count: HelicopterSystem.lightCount)
+        }
+        if options.showPolice {
+            let c = scene.police.frame(at: input.time, eye: eye, focal: Double(focal), pixelRatio: Double(dpr))
+            airLights += c.lights
+            air.police = c.wash; air.policeColor = c.washColor
+        } else {
+            airLights += [AircraftVertex](repeating: .off, count: PoliceSystem.lightCount)
         }
         let block = GlobalsBlock.assemble(input: input, statics: scene.statics, sceneWidth: size.w, sceneHeight: size.h,
                                           renderScale: effectiveScale, qualityGain: lightDraw.gain, trafficOn: options.showTraffic, extinction: options.extinction,
@@ -392,7 +400,7 @@ public final class Renderer {
             enc.drawPrimitives(type: .point, vertexStart: 0, vertexCount: scene.carCount)
             stats.drawCalls += 1
         }
-        if options.showAircraft || options.showHelicopters {
+        if options.showAircraft || options.showHelicopters || options.showPolice {
             enc.setRenderPipelineState(pAircraft)
             enc.setVertexBuffer(abuf, offset: 0, index: 0)
             enc.drawPrimitives(type: .point, vertexStart: 0, vertexCount: Renderer.airLightCount)

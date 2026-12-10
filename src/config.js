@@ -273,6 +273,20 @@ const LA = {
     },
   },
 
+  // A police car on a call (police.js): only its light bar, and the street flashing with it.
+  police: {
+    classes: [2, 3],             // the road classes it takes: the boulevards
+    beat: [500, -3400, 3200],    // e, n, radius (m): the part of the flats it works
+    minLength: 1200,             // m of a road inside the beat for it to be worth a run
+    period: 130, offset: 40,     // s: one call per period, at some moment within it
+    speed: 27, duration: 48,     // m/s; s with the lights on (less on a short road)
+    fade: 1.5,                   // s: the lights coming on and going off
+    rate: 1.35,                  // red-blue cycles per second
+    red: '#ff1808', blue: '#1838ff',
+    gain: 10, sigma: 1.4, height: 1.7,  // the lamps: peak, glow size (m), m above the road
+    washRadius: 24, washGain: 0.16,     // the street around it: m, scene-linear peak
+  },
+
   house: {
     heading: 180,        // HOUSE_HEADING: the direction the main glass wall faces (deg, 0 = north)
     // Real footprint (meta.house.footprint): living wing e 0…9.2, south glass at n −14.6.

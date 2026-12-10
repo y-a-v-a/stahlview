@@ -41,6 +41,9 @@ export const lightMapUniforms = {
   // the police helicopter's searchlight on the ground (helicopters.js): x, z, radius (m), gain
   uSearch: { value: new THREE.Vector4(0, 0, 1, 0) },
   uSearchCol: { value: new THREE.Vector3(1, 1, 1) },
+  // the police car's light bar on the street around it (police.js): x, z, radius (m), gain
+  uPolice: { value: new THREE.Vector4(0, 0, 1, 0) },
+  uPoliceCol: { value: new THREE.Vector3(0, 0, 0) },
 };
 
 // For fragment shaders (needs NOISE and uSunEl, which SKY declares).
@@ -106,6 +109,23 @@ vec3 searchLight(vec2 xz) {
   vec2 q = (xz - uSearch.xy) / uSearch.z;
   float r2 = dot(q, q);
   return uSearchCol * uSearch.w * (exp(-1.4 * r2 * r2) + 0.12 * exp(-0.35 * r2));
+}
+// The police car's light bar on the street: a low lamp, brightest beside the car, reaching
+// far. A wall catches it only if it faces the car, and mostly on its lower floors; a roof
+// (no xz in its normal) not at all.
+uniform vec4 uPolice;
+uniform vec3 uPoliceCol;
+vec3 policeLight(vec2 xz) {
+  if (uPolice.w <= 0.0) return vec3(0.0);
+  vec2 q = (xz - uPolice.xy) / uPolice.z;
+  float f = 1.0 / (1.0 + dot(q, q));
+  return uPoliceCol * uPolice.w * f * f;
+}
+vec3 policeWall(vec2 xz, vec2 nxz, float h) {
+  if (uPolice.w <= 0.0) return vec3(0.0);
+  vec2 to = uPolice.xy - xz;
+  float facing = max(dot(nxz, to) / (length(to) + 1.0), 0.0);
+  return policeLight(xz) * facing * exp(-h / 9.0) * 1.6;
 }
 // the lamp light arriving at a point of the ground, in scene-linear units before albedo
 vec3 lampLight(vec2 xz) {
