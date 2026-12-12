@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Case Study House Nº 22: a moving painting of Los Angeles at dusk</title>
+<meta name="description" content="What this repository is: dusk over Los Angeles from the Stahl House, drawn light by light from the real map, in three.js and again in Swift and Metal, with a second view from the tower at Schiphol.">
+<meta name="color-scheme" content="dark">
+<style>
+  :root {
+    --night: #080a14;
+    --night-2: #0e1120;
+    --ink: #ece6da;
+    --soft: #a9a4b4;
+    --faint: #6d6a7d;
+    --line: rgba(236, 230, 218, 0.14);
+    --amber: #f3b562;
+    --dusk: #b08aa6;
+    --green: #3fe08a;
+    --blue: #5a8cff;
+    --red: #ff5a4f;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--night);
+    color: var(--ink);
+    font: 400 1.1875rem/1.65 var(--serif);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  img { display: block; max-width: 100%; height: auto; }
+  a { color: var(--amber); text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+  a:hover { color: #ffd9a0; }
+  code, kbd {
+    font: 0.82em/1 var(--mono);
+    background: rgba(236, 230, 218, 0.07);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 0.15em 0.4em;
+    white-space: nowrap;
+  }
+  pre {
+    font: 0.86rem/1.6 var(--mono);
+    background: #05060d;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 1.1em 1.3em;
+    overflow-x: auto;
+    color: #d8d2c6;
+  }
+  pre .c { color: var(--faint); }
+
+  /* ---------- hero ---------- */
+  .hero {
+    position: relative;
+    min-height: min(100vh, 1100px);
+    min-height: min(100svh, 1100px);
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+  }
+  .hero > img {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover; object-position: 50% 45%;
+  }
+  .hero::after {
+    content: "";
+    position: absolute; inset: 0;
+    background:
+      linear-gradient(to bottom, rgba(8,10,20,0.55) 0%, rgba(8,10,20,0) 30%),
+      linear-gradient(to top, var(--night) 0%, rgba(8,10,20,0.75) 22%, rgba(8,10,20,0) 55%);
+  }
+  .hero-text {
+    position: relative; z-index: 1;
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 6vw 9vh;
+  }
+  .kicker {
+    font: 500 0.78rem/1.4 var(--sans);
+    letter-spacing: 0.34em;
+    text-transform: uppercase;
+    color: var(--amber);
+    margin: 0 0 1.4rem;
+  }
+  h1 {
+    font: 400 clamp(2.7rem, 7.4vw, 6.2rem)/1.02 var(--serif);
+    letter-spacing: -0.012em;
+    margin: 0;
+    text-wrap: balance;
+  }
+  h1 em { color: var(--amber); }
+  .standfirst {
+    font-size: clamp(1.15rem, 1.9vw, 1.5rem);
+    line-height: 1.5;
+    color: #d9d3c8;
+    max-width: 34em;
+    margin: 1.6rem 0 0;
+    text-wrap: pretty;
+  }
+  .byline {
+    font: 400 0.8rem/1.4 var(--sans);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--soft);
+    margin-top: 2.2rem;
+  }
+
+  /* ---------- contents ---------- */
+  nav.contents {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 2.2rem 6vw 0;
+  }
+  nav.contents ol {
+    list-style: none;
+    margin: 0; padding: 1.3rem 0 0;
+    border-top: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; gap: 0.5rem 2rem;
+    font: 400 0.8rem/1.5 var(--sans);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    counter-reset: ch;
+  }
+  nav.contents li { counter-increment: ch; }
+  nav.contents li::before {
+    content: counter(ch, decimal-leading-zero);
+    color: var(--faint);
+    margin-right: 0.6em;
+    font-variant-numeric: tabular-nums;
+  }
+  nav.contents a { color: var(--soft); text-decoration: none; }
+  nav.contents a:hover { color: var(--ink); }
+
+  /* ---------- chapters ---------- */
+  section { padding: clamp(4.5rem, 11vw, 9rem) 0 0; }
+  .prose {
+    max-width: 41rem;
+    margin: 0 auto;
+    padding: 0 1.5rem;
+  }
+  .prose p { margin: 0 0 1.25em; text-wrap: pretty; }
+  .num {
+    font: 500 0.78rem/1 var(--sans);
+    letter-spacing: 0.34em;
+    text-transform: uppercase;
+    color: var(--amber);
+    margin: 0 0 1.2rem;
+  }
+  h2 {
+    font: 400 clamp(2rem, 4.4vw, 3.3rem)/1.1 var(--serif);
+    letter-spacing: -0.01em;
+    margin: 0 0 1.8rem;
+    text-wrap: balance;
+  }
+  h3 {
+    font: 500 0.82rem/1.4 var(--sans);
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--soft);
+    margin: 2.6rem 0 0.9rem;
+  }
+  .lede::first-letter {
+    float: left;
+    font-size: 4.1em;
+    line-height: 0.82;
+    padding: 0.08em 0.1em 0 0;
+    color: var(--amber);
+  }
+  blockquote {
+    margin: 2.6rem 0;
+    padding: 0 0 0 1.4rem;
+    border-left: 2px solid var(--amber);
+    font-size: 1.5rem;
+    line-height: 1.4;
+    font-style: italic;
+    color: #f4eee2;
+    text-wrap: balance;
+  }
+
+  figure { margin: clamp(2.5rem, 6vw, 4.5rem) auto 0; padding: 0 1.5rem; max-width: 1200px; }
+  figure.bleed { max-width: none; padding: 0; }
+  figure img { width: 100%; border-radius: 3px; }
+  figure.bleed img { border-radius: 0; }
+  figcaption {
+    font: 400 0.84rem/1.55 var(--sans);
+    color: var(--soft);
+    max-width: 41rem;
+    margin: 0.9rem auto 0;
+    padding: 0 1.5rem;
+  }
+  figure:not(.bleed) figcaption { padding: 0; margin-left: 0; }
+  figcaption b { color: var(--ink); font-weight: 500; }
+  .pair {
+    display: grid; gap: 1.2rem;
+    grid-template-columns: 1fr 1fr;
+    max-width: 1200px;
+    margin: clamp(2.5rem, 6vw, 4.5rem) auto 0;
+    padding: 0 1.5rem;
+  }
+  .pair figure { margin: 0; padding: 0; }
+
+  /* ---------- the dusk scrubber ---------- */
+  .scrub { max-width: 1200px; margin: clamp(2.5rem, 6vw, 4.5rem) auto 0; padding: 0 1.5rem; }
+  .scrub-frame {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: 3px;
+    background: #000;
+  }
+  .scrub-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .scrub-frame .after { opacity: var(--t, 0); }
+  .scrub-bar {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 1.1rem;
+    margin-top: 1rem;
+    font: 400 0.76rem/1 var(--sans);
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--soft);
+  }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 28px;
+    background: transparent;
+    cursor: ew-resize;
+    margin: 0;
+  }
+  input[type=range]::-webkit-slider-runnable-track { height: 1px; background: rgba(236,230,218,0.45); }
+  input[type=range]::-moz-range-track { height: 1px; background: rgba(236,230,218,0.45); }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 13px; height: 13px; border-radius: 50%;
+    background: var(--amber);
+    margin-top: -6px;
+    box-shadow: 0 0 14px 3px rgba(243,181,98,0.55);
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 13px; height: 13px; border: 0; border-radius: 50%;
+    background: var(--amber);
+    box-shadow: 0 0 14px 3px rgba(243,181,98,0.55);
+  }
+  input[type=range]:focus-visible { outline: 1px solid var(--amber); outline-offset: 4px; }
+
+  /* ---------- switch-on scale ---------- */
+  .scale {
+    max-width: 60rem;
+    margin: 3.2rem auto 0;
+    padding: 0 1.5rem;
+    font: 400 0.8rem/1.4 var(--sans);
+    color: var(--soft);
+  }
+  .scale-sky {
+    height: 14px; border-radius: 7px;
+    background: linear-gradient(to right, #e9a877 0%, #b98aa0 12%, #7f6a93 28%, #3e3b66 50%, #171a36 75%, #0b0d1c 100%);
+    border: 1px solid var(--line);
+  }
+  .scale-ticks, .scale-rows { position: relative; }
+  .scale-ticks { height: 2.1rem; }
+  .scale-ticks span {
+    position: absolute; top: 0.5rem;
+    transform: translateX(-50%);
+    font-variant-numeric: tabular-nums;
+    color: var(--faint);
+    white-space: nowrap;
+  }
+  .scale-ticks span:first-child { transform: none; }
+  .scale-ticks span:last-child { transform: translateX(-100%); }
+  .scale-rows { display: grid; gap: 0.55rem; margin-top: 0.4rem; }
+  .scale-row { position: relative; height: 1.7rem; }
+  .scale-row i {
+    position: absolute; top: 0; bottom: 0;
+    border-radius: 3px;
+    background: linear-gradient(to right, rgba(243,181,98,0.16), rgba(243,181,98,0.6));
+    border-left: 2px solid var(--amber);
+  }
+  .scale-row b {
+    position: absolute; top: 50%;
+    transform: translateY(-50%);
+    padding-left: 0.7rem;
+    font-weight: 400;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .scale-note { margin-top: 1rem; color: var(--faint); }
+
+  /* ---------- numbers ---------- */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    max-width: 1200px;
+    margin: clamp(2.5rem, 6vw, 4.5rem) auto 0;
+    padding: 0 1.5rem;
+  }
+  .stat { padding: 1.6rem 1.4rem 1.6rem 0; border-top: 1px solid var(--line); }
+  .stat + .stat { padding-left: 1.4rem; border-left: 1px solid var(--line); }
+  .stat strong {
+    display: block;
+    font: 400 clamp(2rem, 4vw, 3.1rem)/1 var(--serif);
+    color: var(--amber);
+    font-variant-numeric: lining-nums;
+  }
+  .stat span { display: block; margin-top: 0.7rem; font: 400 0.84rem/1.5 var(--sans); color: var(--soft); }
+
+  /* ---------- cards ---------- */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.2rem;
+    max-width: 1200px;
+    margin: clamp(2.5rem, 6vw, 4.5rem) auto 0;
+    padding: 0 1.5rem;
+  }
+  .card {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 1.6rem 1.5rem 1.4rem;
+    background: var(--night-2);
+  }
+  .card h4 { font: 400 1.35rem/1.25 var(--serif); margin: 0 0 0.7rem; }
+  .card p { font: 400 0.9rem/1.6 var(--sans); color: var(--soft); margin: 0; }
+  .card .tag {
+    font: 500 0.68rem/1 var(--sans);
+    letter-spacing: 0.24em; text-transform: uppercase;
+    color: var(--amber);
+    margin: 0 0 1rem;
+  }
+
+  /* ---------- tables ---------- */
+  .table-wrap { max-width: 41rem; margin: 2.2rem auto 0; padding: 0 1.5rem; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font: 400 0.9rem/1.5 var(--sans); }
+  th {
+    text-align: left;
+    font: 500 0.7rem/1.4 var(--sans);
+    letter-spacing: 0.22em; text-transform: uppercase;
+    color: var(--faint);
+    padding: 0 1rem 0.7rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  td { padding: 0.65rem 1rem 0.65rem 0; border-bottom: 1px solid var(--line); color: var(--soft); vertical-align: top; }
+  td:first-child { color: var(--ink); white-space: nowrap; }
+  td code { background: none; border: 0; padding: 0; font-size: 0.86rem; color: inherit; }
+
+  /* ---------- Schiphol ---------- */
+  .schiphol { background: linear-gradient(to bottom, var(--night) 0, #0a1020 14rem); }
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 0.6rem 1.8rem;
+    list-style: none; margin: 1.8rem 0 0; padding: 0;
+    font: 400 0.86rem/1.5 var(--sans); color: var(--soft);
+  }
+  .legend li::before {
+    content: "";
+    display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+    margin-right: 0.6em;
+    background: var(--c); box-shadow: 0 0 10px 2px var(--c);
+  }
+
+  .gallery {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem;
+    max-width: 1200px; margin: clamp(2.5rem, 6vw, 4.5rem) auto 0; padding: 0 1.5rem;
+  }
+  .gallery img { border-radius: 3px; width: 100%; }
+
+  footer {
+    margin-top: clamp(5rem, 12vw, 10rem);
+    border-top: 1px solid var(--line);
+    padding: 3rem 1.5rem 5rem;
+    font: 400 0.84rem/1.7 var(--sans);
+    color: var(--soft);
+  }
+  footer .prose { padding: 0; }
+  footer p { margin: 0 0 1em; }
+
+  @media (max-width: 820px) {
+    body { font-size: 1.0625rem; }
+    .pair, .gallery { grid-template-columns: 1fr; }
+    .cards { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stat:nth-child(3) { border-left: 0; padding-left: 0; }
+    .scale-ticks span:nth-child(2) { display: none; }
+    .scale-row { height: 2.8rem; }
+    .scale-row i { top: 1.3rem; }
+    .scale-row b { left: 0 !important; top: 0; transform: none; padding: 0; }
+    blockquote { font-size: 1.25rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <img src="night.png" width="1600" height="900" alt="Los Angeles at night seen through the glass corner of the Stahl House: a carpet of amber and white lights to a glowing horizon, with a string of landing lights in the sky.">
+  <div class="hero-text">
+    <p class="kicker">Case Study House Nº 22</p>
+    <h1>A painting that <em>moves</em></h1>
+    <p class="standfirst">Dusk over Los Angeles, seen from the living room of the Stahl House and drawn light by light from the real map. Built once for the browser, once more as a Mac app, and a third time for the airport near home.</p>
+    <p class="byline">Vincent Bruijn · 2026</p>
+  </div>
+</header>
+
+<nav class="contents" aria-label="Contents">
+  <ol>
+    <li><a href="#sill">The window sill</a></li>
+    <li><a href="#house">The glass house</a></li>
+    <li><a href="#dusk">Ninety seconds of dusk</a></li>
+    <li><a href="#map">The real map</a></li>
+    <li><a href="#moves">What moves</a></li>
+    <li><a href="#native">Built twice</a></li>
+    <li><a href="#schiphol">Closer to home</a></li>
+    <li><a href="#run">Sit down and watch</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<!-- 01 -->
+<section id="sill">
+  <div class="prose">
+    <p class="num">01 · The window sill</p>
+    <h2>It started in a Motel 6, between two rows of landing lights</h2>
+    <p class="lede">I once slept in a Motel 6 that sat right between the two approach paths into LAX. I spent the evening in the window sill. The planes came down on both sides, one string of lights to the left and one to the right, and behind them lay all the lights of Los Angeles.</p>
+    <p>Nothing happens in that view, and it never stops. A light appears in the east, grows, and sinks to the runway, and by then the next one is already there. Under it the city twinkles in the warm air. I enjoyed just sitting there and looking.</p>
+    <p>This repository is my attempt to keep that evening. It is not a game and not a simulator. I think of it as making moving paintings: a picture you hang on a screen and leave on, that is composed like a painting and keeps going like a window.</p>
+    <blockquote>For me it is like making moving paintings.</blockquote>
+  </div>
+  <figure>
+    <img src="helicopter.png" width="1600" height="900" loading="lazy" alt="Telephoto view over the flats of Los Angeles at night; a helicopter with a searchlight beam reaching to the ground, and an aircraft light beside it.">
+    <figcaption><b>The flats at night.</b> A police helicopter works the basin with its searchlight on the ground. Every dot under it is a lamp, a window or a car that exists on the map.</figcaption>
+  </figure>
+</section>
+
+<!-- 02 -->
+<section id="house">
+  <div class="prose">
+    <p class="num">02 · The glass house</p>
+    <h2>The best seat in the city is a living room on Woods Drive</h2>
+    <p>The second ingredient is a house I love. The Stahl House, Case Study House Nº 22, was built by Pierre Koenig in 1959 on a ledge in the Hollywood Hills, at 1635 Woods Drive. It is little more than a steel frame, a flat roof and glass, and it hangs over the basin so that the whole grid of the city lies under the living room floor.</p>
+    <p>Julius Shulman photographed that room at night in 1960, and the picture became one of the best known images of Los Angeles. So when I wanted a place to sit and look at the lights again, I knew where the chair should stand.</p>
+    <p>The piece puts you in that corner. The eye never leaves the room. You can turn your head, and you can zoom in like someone picking up binoculars, but the steel and the glass stay where they are. The house in the picture is a simplified homage on the real footprint, not a faithful model.</p>
+  </div>
+  <figure class="bleed">
+    <img src="social-preview-3-livingroom.png" width="1280" height="640" loading="lazy" alt="Title card: Case Study House Nº 22. Dusk over Los Angeles, drawn in light from the real map. The city at night seen from under the roof of the house, between two steel columns.">
+    <figcaption>The roof, two steel columns, and the city. That is the whole composition.</figcaption>
+  </figure>
+</section>
+
+<!-- 03 -->
+<section id="dusk">
+  <div class="prose">
+    <p class="num">03 · Ninety seconds of dusk</p>
+    <h2>The city switches on, street by street</h2>
+    <p>The piece begins with the last sunlight and ends in full night. The sun sets over the Pacific, the basin fills with haze, and the lights come on. It takes about ninety seconds, and then it stays in the night, which is meant to be lingered in. If you have the patience you can also run it at the true pace of dusk: ninety-eight minutes.</p>
+    <p>Drag the hairline below to go from the one to the other. Here it is only a fade between two stills. In the piece each light has its own moment.</p>
+  </div>
+
+  <div class="scrub" id="scrub">
+    <div class="scrub-frame">
+      <img src="dusk.png" width="1600" height="900" loading="lazy" alt="The view from the living room at dusk: a mauve and rose sky, the city still dark, with the first scattered lights.">
+      <img class="after" src="night.png" width="1600" height="900" loading="lazy" alt="The same view at night: the whole basin lit in amber and white to the horizon.">
+    </div>
+    <div class="scrub-bar">
+      <span>Dusk</span>
+      <input type="range" min="0" max="1000" value="0" aria-label="Fade from dusk to night">
+      <span>Night</span>
+    </div>
+  </div>
+
+  <div class="prose" style="margin-top: clamp(2.5rem, 6vw, 4.5rem)">
+    <p>The order in which things light up follows how a real city does it. Shops and neon come first. Street lights hang on photocells, so they come on in waves that roll through neighbourhoods, and each lamp warms up from a dim pink to amber the way sodium lamps do. Homes and offices follow at random until well into the night. Later, a few windows go dark and light up again every few minutes.</p>
+  </div>
+
+  <div class="scale" role="img" aria-label="When things switch on, by sun elevation: street lights between minus 1 and minus 5 degrees, beacons at minus 3 degrees, homes and office windows down to minus 12 degrees. The piece runs from plus 2 to minus 18 degrees.">
+    <div class="scale-sky"></div>
+    <div class="scale-ticks">
+      <span style="left:0%">sun +2°</span>
+      <span style="left:10%">0°</span>
+      <span style="left:40%">−6°</span>
+      <span style="left:70%">−12°</span>
+      <span style="left:100%">−18°</span>
+    </div>
+    <div class="scale-rows">
+      <div class="scale-row"><i style="left:15%; width:20%"></i><b style="left:35%">Street lights, in waves</b></div>
+      <div class="scale-row"><i style="left:25%; width:0.4%"></i><b style="left:25.4%">Beacons on the towers</b></div>
+      <div class="scale-row"><i style="left:15%; width:55%"></i><b style="left:70%">Homes and office windows</b></div>
+    </div>
+    <p class="scale-note">Sun elevation, from the last sunlight to astronomical night. Shops and neon lead; the scale shows the rest.</p>
+  </div>
+
+  <figure>
+    <img src="social-preview-4-hours.png" width="1280" height="640" loading="lazy" alt="Title card showing the view fading from dusk on the left to night on the right, with three clock times on a line: 4:39 PM, 5:03 PM and 6:12 PM.">
+    <figcaption><b>A December evening.</b> The clock in the piece runs with the sun, from late afternoon into night.</figcaption>
+  </figure>
+</section>
+
+<!-- 04 -->
+<section id="map">
+  <div class="prose">
+    <p class="num">04 · The real map</p>
+    <h2>Nothing is scattered at random. Every light has an address.</h2>
+    <p>The lights are not decoration. They come from open map data: Overture Maps and OpenStreetMap for streets, buildings and places, and public elevation tiles for the hills. A pipeline in <code>tools/</code> turns that into a few compact binary files, and the page reads those and nothing else. Boulevards show up as strings of pearls because they are boulevards. Downtown stands where downtown stands.</p>
+    <p>Even the horizon is honest. The scene bends with the curvature of the earth, so Palos Verdes and Catalina sit where they belong.</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><strong>714,000</strong><span>lamps, windows, signs and beacons, each one placed from the map</span></div>
+    <div class="stat"><strong>150,000</strong><span>cars moving along the real roads, bunching into slow jams</span></div>
+    <div class="stat"><strong>90 s</strong><span>from last sunlight to night, or 98 minutes in real time</span></div>
+    <div class="stat"><strong>8.5 MB</strong><span>of map data, fetched once. No build step, no network after that</span></div>
+  </div>
+
+  <div class="pair">
+    <figure>
+      <img src="downtown-telephoto.png" width="1920" height="1080" loading="lazy" alt="Telephoto view of the downtown Los Angeles skyline at night, lit windows on the towers, a steel column of the house crossing the frame on the right.">
+      <figcaption><b>Downtown</b>, zoomed in from the same chair. A column of the house still crosses the frame.</figcaption>
+    </figure>
+    <figure>
+      <img src="century-city.png" width="1920" height="1080" loading="lazy" alt="The towers of Century City at night with a boulevard of amber lights running toward them.">
+      <figcaption><b>Century City</b>, at the end of its boulevard.</figcaption>
+    </figure>
+  </div>
+
+  <div class="prose" style="margin-top: clamp(2.5rem, 6vw, 4.5rem)">
+    <h3>How a light is painted</h3>
+    <p>Up close this is closer to painting than to modelling. Each light is one soft dab. Near the house a dab has a size and a glow. Far away, thousands of them fall into the same pixel, and they are dimmed just enough to merge into a luminous haze. Bloom gives the bright ones their halo.</p>
+    <p>Then the air goes to work. Every light flickers a little, more with distance, and whole neighbourhoods shimmer together as if warm air were rising off the basin. That twinkle is what makes it feel like a real evening.</p>
+    <p>The lamps also light the ground. Before the first frame, the light of all 714,000 of them is added up into a map of the pavement, so the streets themselves become faintly visible under their lamps, and the lower floors of the buildings catch the glow of the street in front of them.</p>
+  </div>
+
+  <div class="cards">
+    <div class="card"><p class="tag">Sprites</p><h4>One dab per light</h4><p>Soft gaussian points in a high dynamic range target. All motion and flicker happens on the graphics card; nothing loops over the lights on the processor.</p></div>
+    <div class="card"><p class="tag">Air</p><h4>Twinkle and haze</h4><p>Three slow sines per light, growing with range, stirred by a drifting field of turbulence so that districts shimmer in waves.</p></div>
+    <div class="card"><p class="tag">Ground</p><h4>Light on the pavement</h4><p>Three nested maps around the house, baked in about half a second at load, read by the terrain and by every wall.</p></div>
+  </div>
+</section>
+
+<!-- 05 -->
+<section id="moves">
+  <div class="prose">
+    <p class="num">05 · What moves</p>
+    <h2>The two strings of landing lights are back</h2>
+    <p>And so the Motel 6 returns. LAX lands to the west on both of its runway complexes at once, so there are two streams of arrivals coming down the glide path side by side, one for 24R and one for 25L. Each has its own speed and spacing. They slide past each other, and the picture never repeats.</p>
+    <p>From the house they hang low in the sky, far beyond the towers. Departures climb out and bend away over the bay.</p>
+    <h3>The rest of the evening</h3>
+    <p>A police helicopter circles over the flats for a couple of minutes with its searchlight on the ground, then flies on to the next place. The patch of light is not drawn on top of the picture. The streets and the roofs are lit by it, so it climbs walls as it crosses a block.</p>
+    <p>Now and then a police car runs a boulevard on a call. There is no car in the scene, only two lamps, red and blue, and what they do to the street: the pavement and the walls that face it flash along. From the house you mostly catch it between buildings.</p>
+    <p>Cars carry headlights toward you and tail lights away from you, and near the house each one pushes a small pool of light along the road.</p>
+  </div>
+  <figure class="bleed">
+    <img src="social-preview-1-skyline.png" width="1280" height="640" loading="lazy" alt="Title card: Case Study House Nº 22, dusk over Los Angeles, drawn in light from the real map, over a telephoto view of downtown at night with a freeway of white and red lights on the left.">
+    <figcaption>On the left a freeway: white lights coming, red lights going.</figcaption>
+  </figure>
+</section>
+
+<!-- 06 -->
+<section id="native">
+  <div class="prose">
+    <p class="num">06 · Built twice</p>
+    <h2>Then I wanted to see if it could be done again, natively</h2>
+    <p>The first version is a web page: three.js on WebGL, plain modules, no build step. It runs anywhere a browser does. But a painting belongs on a wall, and for a screen that means a real application that runs full screen, keeps the display awake and hides its cursor when you sit still.</p>
+    <p>So I set a challenge, for Claude Fable and for my token budget: rebuild the whole piece as a native macOS app in Swift and Metal, and make it show the same picture. Not a similar one. The same one.</p>
+    <p>That turned out to be possible because of how the port was done. Every web module has one Swift file, function for function, with the same names and the same numbers. The Swift code even follows JavaScript's arithmetic, so the buffers of lights, buildings and traffic come out byte for byte identical. The tests run the web modules in Node on the real data and compare.</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><strong>&lt; 2 / 255</strong><span>difference from the web frame at dusk, compared cell by cell</span></div>
+    <div class="stat"><strong>0.2 / 255</strong><span>difference at night</span></div>
+    <div class="stat"><strong>115</strong><span>tests, most of them against the output of the web version</span></div>
+    <div class="stat"><strong>10 ms</strong><span>of GPU time per frame at 2560×1440 on an Apple M2</span></div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Feature</th><th>Web</th><th>Native</th></tr></thead>
+      <tbody>
+        <tr><td>Every tuned number</td><td><code>src/config.js</code></td><td><code>Config.swift</code></td></tr>
+        <tr><td>The sunset</td><td><code>src/timeline.js</code></td><td><code>Timeline.swift</code></td></tr>
+        <tr><td>The city lights</td><td><code>src/lights.js</code></td><td><code>CityLights.swift</code></td></tr>
+        <tr><td>Light on the ground</td><td><code>src/lightmap.js</code></td><td><code>LightMap.swift</code></td></tr>
+        <tr><td>Traffic</td><td><code>src/traffic.js</code></td><td><code>Traffic.swift</code></td></tr>
+        <tr><td>The police car</td><td><code>src/police.js</code></td><td><code>Police.swift</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="prose" style="margin-top: 2.6rem">
+    <h3>Keeping two versions honest</h3>
+    <p>Two implementations of one picture drift apart the moment you change one of them. The repository therefore keeps a map, <code>parity/features.json</code>, of which files on both sides are the same feature, and what state they were in when the two last agreed. One command, <code>node parity/parity.mjs</code>, says what has changed on one side and not yet on the other. It runs on every pull request, so a debt stays visible until it is paid.</p>
+    <p>The web version usually leads. A new idea, like the police car, is first painted in the browser, and then ported and proven with numbers and with pictures.</p>
+  </div>
+  <figure>
+    <img src="social-preview-2-dusk.png" width="1280" height="640" loading="lazy" alt="Title card in a serif typeface over the city at dusk: a violet and rose sky, a crescent moon and a bright planet, lit boulevards leading to a small skyline.">
+    <figcaption><b>Early evening.</b> The crescent moon and Venus are where the sky puts them on that date, among some eighty real bright stars.</figcaption>
+  </figure>
+</section>
+
+<!-- 07 -->
+<section id="schiphol" class="schiphol">
+  <div class="prose">
+    <p class="num">07 · Closer to home</p>
+    <h2>The same dusk, nine thousand kilometres away</h2>
+    <p>I live in Leiden, in the Netherlands, and my own airport is Schiphol. After Los Angeles I wanted a local variation: the same December dusk, on the same engine, from a place I know.</p>
+    <p>Here the chair stands in the cab of the control tower. The view turns all the way round. At the foot of the tower lie the piers and the aprons, around them six runways in the polder, Amsterdam on the horizon in the north-east and the greenhouses of Aalsmeer in the south. Ditches and lakes hold the last of the sky.</p>
+  </div>
+  <figure>
+    <img src="schiphol-dusk.png" width="1600" height="900" loading="lazy" alt="Schiphol at dusk from the control tower: glass piers with lit windows, aircraft as pale shapes on the apron, rows of small runway and taxiway lights in the dark polder under a violet sky.">
+    <figcaption><b>Dusk.</b> The tower has just switched the field on, runway by runway.</figcaption>
+  </figure>
+  <div class="prose" style="margin-top: clamp(2.5rem, 6vw, 4.5rem)">
+    <p>An airfield at night is a drawing in coloured light, and this one is drawn from the map as well. In OpenStreetMap some ten thousand of Schiphol's lights are mapped one by one. What is not mapped is completed to the international patterns. The buildings have their real heights.</p>
+    <ul class="legend">
+      <li style="--c: #f4efe2">Runway edges and centre lines</li>
+      <li style="--c: var(--green)">Taxiway centre lines</li>
+      <li style="--c: var(--blue)">Taxiway edges</li>
+      <li style="--c: var(--red)">Stop bars</li>
+    </ul>
+  </div>
+  <figure class="bleed">
+    <img src="schiphol-night.png" width="1600" height="900" loading="lazy" alt="Schiphol at night from the tower: floodlit grey aprons with aircraft at the piers, a field of green and blue taxiway lights, and the amber lights of the city along the horizon.">
+    <figcaption><b>Night.</b> The aprons under their floodlights, the taxiways in green and blue, Amsterdam along the horizon.</figcaption>
+  </figure>
+  <div class="prose" style="margin-top: clamp(2.5rem, 6vw, 4.5rem)">
+    <h3>And the field works</h3>
+    <p>Aircraft come down the glide path to the Polderbaan and the Zwanenburgbaan, roll out, leave by a real exit and taxi over the real taxiways to a stand. Others are pushed back, taxi out, wait their turn and take off from the Kaagbaan and the Aalsmeerbaan. Tugs and buses with amber beacons go about between them.</p>
+    <p>None of the aircraft is modelled. An aircraft is its lights: red and green on the wing tips, the beacons, the strobes, the taxi light and its patch on the pavement, a row of cabin windows. Where the floodlights fall on it, it is a pale shape on the apron. The traffic is invented, the same every time, but the runway use is a real one, for a south-westerly wind.</p>
+    <p>For now Schiphol exists in the browser only. The native app does not have it yet, and the parity check says so.</p>
+  </div>
+  <figure>
+    <img src="schiphol-approach.png" width="1600" height="900" loading="lazy" alt="Telephoto view from the Schiphol tower: three landing lights in a row in the sky over a glowing horizon, a motorway of white and red lights, and taxiway lights in the foreground.">
+    <figcaption><b>The evening arrivals</b> on final for the Zwanenburgbaan. Three landing lights in a row: the Motel 6 window, in Dutch.</figcaption>
+  </figure>
+</section>
+
+<!-- 08 -->
+<section id="run">
+  <div class="prose">
+    <p class="num">08 · Sit down and watch</p>
+    <h2>How to hang it on your own screen</h2>
+    <p>In the browser, from the root of the repository:</p>
+<pre>npm start       <span class="c"># http://localhost:8022/  and  http://localhost:8022/schiphol</span></pre>
+    <p>Any static file server will do. With one running at the repository root, these links open the two pieces: <a href="../index.html">Los Angeles</a> and <a href="../schiphol.html">Schiphol</a>.</p>
+    <p>As a Mac app (macOS 14 and the Swift toolchain, nothing else):</p>
+<pre>cd native
+swift run -c release StahlView      <span class="c"># a window; F for full screen</span>
+scripts/build-app.sh                <span class="c"># or a double-clickable Stahl View.app</span></pre>
+    <p>Then do very little.</p>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Input</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td>drag</td><td>Look around, with a little inertia</td></tr>
+        <tr><td>scroll or pinch</td><td>Zoom, from the whole basin to a telephoto down one avenue</td></tr>
+        <tr><td>the hairline</td><td>Scrub through dusk</td></tr>
+        <tr><td><kbd>D</kbd></td><td>Drift: the view pans and zooms very slowly on its own</td></tr>
+        <tr><td><kbd>space</kbd> <kbd>R</kbd></td><td>Pause, and replay from sunset</td></tr>
+        <tr><td><kbd>−</kbd> <kbd>+</kbd></td><td>Sunset speed, down to real time</td></tr>
+        <tr><td><kbd>H</kbd> <kbd>B</kbd> <kbd>L</kbd></td><td>Hide the house, the building bodies, the light on the pavement</td></tr>
+        <tr><td><kbd>F</kbd></td><td>Full screen</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="prose" style="margin-top: 2.6rem">
+    <p>My advice: press <kbd>D</kbd>, press <kbd>F</kbd>, and leave it on while you do something else. The details are in the <a href="../README.md">README</a>, the <a href="../native/README.md">native README</a> and <a href="../AGENTS.md">AGENTS.md</a>.</p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="prose">
+    <p><b style="color: var(--ink); font-weight: 500">Inspiration.</b> Alex Israel's aerial night paintings of Los Angeles, Julius Shulman's 1960 photograph of the living room at night, and David Hockney's LA.</p>
+    <p><b style="color: var(--ink); font-weight: 500">Data.</b> © Overture Maps Foundation and © OpenStreetMap contributors. Elevation from AWS Terrain Tiles. Building heights around Schiphol from 3DBAG. The Schiphol piece is independent work, not affiliated with Royal Schiphol Group or LVNL, and not for navigation.</p>
+    <p><b style="color: var(--ink); font-weight: 500">The house.</b> The Stahl House, Case Study House Nº 22, by Pierre Koenig. The model here is a simplified, approximate homage built on its real footprint.</p>
+    <p>Code under the MIT License. © 2026 Vincent Bruijn. All pictures on this page are frames from the piece itself.</p>
+  </div>
+</footer>
+
+<script>
+  // The dusk scrubber: a fade between two stills, moved by the hairline.
+  (function () {
+    var root = document.getElementById('scrub');
+    var frame = root.querySelector('.scrub-frame');
+    var range = root.querySelector('input');
+    function set(v) { frame.style.setProperty('--t', v); }
+    range.addEventListener('input', function () { touched = true; set(range.value / 1000); });
+    var touched = false, played = false;
+    var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (still || !('IntersectionObserver' in window)) return;
+    // Once, when it scrolls into view, let the evening fall by itself.
+    new IntersectionObserver(function (entries, io) {
+      if (!entries[0].isIntersecting || played) return;
+      played = true; io.disconnect();
+      var start = null, dur = 5200;
+      requestAnimationFrame(function step(now) {
+        if (touched) return;
+        if (start === null) start = now;
+        var k = Math.min(1, (now - start) / dur);
+        var e = k * k * (3 - 2 * k);
+        range.value = Math.round(e * 1000);
+        set(e);
+        if (k < 1) requestAnimationFrame(step);
+      });
+    }, { threshold: 0.6 }).observe(frame);
+  })();
+</script>
+</body>
+</html>
