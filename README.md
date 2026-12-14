@@ -100,6 +100,17 @@ The two versions are kept in step by a map of which files are the same feature:
 `node parity/parity.mjs` says what has changed on one side and not yet on the other. See
 [AGENTS.md](AGENTS.md).
 
+## Sketches
+
+`sketches/` holds studies for pieces that do not exist yet. They are not part of the piece,
+have no native counterpart and are not in the parity map.
+
+- `sketches/nocturne.html`: the IJ from the A'DAM tower, after Whistler's nocturnes. A study
+  of the three things such a piece would need and the engine does not have: reflections of
+  the lights on rippled water, bokeh, and a painted look (mist, a blue-green ground, gold
+  lights, a canvas). The bank, the trains and the ships are invented; nothing is read from
+  the map. Every slider is also a URL parameter (`?eye=3&fov=30&time=40&ui=0`).
+
 ## URL parameters
 
 | param | meaning |
